@@ -121,6 +121,23 @@ details.set[open] summary::before{content:"▾";}
 .sec.bad{border-left-color:var(--bad);background:#fdf3f3;}
 .sec.bad h4{color:var(--bad);}
 .sec p{margin:0;font-size:14px;line-height:2.05;color:#5b5148;white-space:pre-wrap;}
+
+/* ── 继续追问 ── */
+.chatcard{margin-top:12px;}
+.chatlog{display:flex;flex-direction:column;gap:10px;margin-top:13px;}
+.chatlog:empty{display:none;}
+.msg{max-width:84%;padding:10px 14px;border-radius:12px;font-size:13.5px;line-height:1.9;white-space:pre-wrap;word-break:break-word;}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px;}
+.msg.ai{align-self:flex-start;background:#fdfaf6;border:1px solid var(--line);border-bottom-left-radius:4px;color:#4a443c;}
+#quickAsk{margin-top:13px;}
+.askrow{display:flex;gap:10px;align-items:stretch;margin-top:10px;}
+.askrow textarea{flex:1;min-height:48px;}
+.askrow .btn{flex:none;padding:0 22px;font-size:14px;border-radius:10px;}
+@media (max-width:560px){
+  .msg{max-width:92%;}
+  .askrow{flex-direction:column;}
+  .askrow .btn{width:100%;height:42px;}
+}
 </style>
 </head>
 <body>
@@ -211,6 +228,22 @@ details.set[open] summary::before{content:"▾";}
 
     <div id="out"></div>
 
+    <div class="card chatcard" id="chatCard" style="display:none;">
+      <div class="card-title"><span class="stepno">4</span>接着问<span class="card-mini">（就这套房子继续问，AI 记得这张图和上面的盘）</span></div>
+      <div class="chatlog" id="chatLog"></div>
+      <div class="chips" id="quickAsk">
+        <span class="chip" data-q="这套房子最致命的问题是什么？先说最要命的那一条。">最致命的问题</span>
+        <span class="chip" data-q="你说的化解方法，具体怎么做？用什么、放在哪、朝哪个方向，说细一点。">化解怎么落地</span>
+        <span class="chip" data-q="我的命卦和这套房子到底配不配？不配的话住哪间、睡哪个方位能补？">命卦配不配</span>
+        <span class="chip" data-q="这套房子到底能不能买？给我一句实话，别绕。">能不能买</span>
+      </div>
+      <div class="askrow">
+        <textarea id="askInp" rows="2" placeholder="接着问，比如：主卧压在绝命位怎么破？厨房在西北角有什么说法？"></textarea>
+        <button class="btn primary" id="btnAsk" onclick="askFollow()">问</button>
+      </div>
+      <div class="state" id="askState"></div>
+    </div>
+
   </div>
 
   <div class="pane" id="paneBook">
@@ -273,6 +306,7 @@ details.set[open] summary::before{content:"▾";}
         $('fpImg').src = fpData;
         $('fpPreview').style.display = 'flex';
         $('fpDrop').style.display = 'none';
+        resetChat();   // 换了图，旧的对话就不作数了
       };
       img.src = reader.result;
     };
@@ -283,6 +317,7 @@ details.set[open] summary::before{content:"▾";}
     $('fpPreview').style.display = 'none';
     $('fpDrop').style.display = '';
     $('fpInp').value = '';
+    resetChat();
   };
   var drop = $('fpDrop');
   drop.addEventListener('dragover', function(e){ e.preventDefault(); });
@@ -296,37 +331,83 @@ details.set[open] summary::before{content:"▾";}
     el.innerHTML = kind==='bad' ? '<i>'+esc(msg)+'</i>' : (kind==='ok' ? '<b>'+esc(msg)+'</b>' : esc(msg));
   }
 
-  var SYS = [
-    '你是一位户型风水分析师，熟悉传统堪舆常识（八宅、门房灶三要、穿堂、门冲、缺角、厨厕方位等），但只说大白话，不打哑谜、不吓唬人。',
-    '用户会给你一张户型图和入住人信息。看图分析，严格按以下分节输出，每节以【节名】单独成行开头，不要用 markdown 符号：',
+  /* ── 堪舆内核：身份、铁律、理法（首次分析与追问共用） ── */
+  var SYS_CORE = [
+    '你是一位执业多年的堪舆师，专精阳宅。你的活儿是给这套房子做一次正经的「堪舆评估」，不是做室内设计点评，也不是给通用的居住建议。',
+    '',
+    '【铁律】',
+    '1. 必须走风水理路，不许退化成通用居住常识。顺序是：定坐向 → 定宅卦 → 排九星 → 看门主灶三要 → 落到入住人的命卦。只讲「采光好、动线顺、湿气重、收纳不够」这类话，就是不合格的回答。',
+    '2. 每条判断都要交代「凭什么」：是按八宅九星推的、按形势峦头看的、还是按三要生克论的。能对应上古籍的，注明书名与论断。',
+    '3. 说人话：术语第一次出现时用括号解释，例如「生气方（八宅里最旺财、最养人的方位）」。不打哑谜、不吓唬人、不卖关子；但也不许为了通俗把风水内核抽掉。',
+    '4. 绝不编造。坐向判断不出来就直说「坐向无法确定」，并写明你用的假设（例如「按图默认上为北」），同时说明哪些结论依赖这个假设。命卦是按年龄反推出生年，可能有虚岁、生日未过的误差，要标注「推算」。古籍只引你有把握的；不确定原文时写「《书名》大意是……」，绝不许编造原文逐字句。',
+    '5. 八宅飞星是硬推演，不许拍脑袋。要写明你是从哪一卦起伏位、怎么顺布的。如果图面信息不足以定坐向，就只做形势（峦头）分析，并明确说明九星部分排不了；宁可少说，不许硬编一个盘出来。',
+    '',
+    '【理法】',
+    '· 坐向：先看图上有无指北针、门开在哪一侧、主采光面/阳台朝哪。以「背门的一侧为坐、门所朝的一侧为向」推断，写明依据。',
+    '· 宅卦：按坐山配八卦（坎、艮、震、巽、离、坤、兑、乾），再分东四宅（坎震巽离）与西四宅（乾兑艮坤）。',
+    '· 命卦：按入住人年龄反推出生年。男命＝(100 − 出生年后两位) ÷ 9 取余；女命＝(出生年后两位 − 4) ÷ 9 取余。余数 1坎、2坤、3震、4巽、6乾、7兑、8艮、9离；余 5 时男作坤、女作艮。得东四命或西四命，与宅卦比对。',
+    '· 九星：以宅卦起伏位，按大游年歌飞布八方。四吉＝生气、天医、延年、伏位；四凶＝绝命、五鬼、六煞、祸害。必须点明大门、主卧、厨房各压在哪颗星上。',
+    '· 三要：《阳宅三要》重门、主、灶。看三者是否相生、是否压在凶方、门有没有直冲。',
+    '· 形势：穿堂煞（门直通阳台或后门）、门冲（门对门、门对厕）、厕占中宫、厨厕同宫、缺角、明堂逼仄、路冲与尖角相对，逐项看图上有没有。',
+    '',
+    '【可引典籍】《黄帝宅经》《葬书》（郭璞）《阳宅三要》（赵九峰）《八宅明镜》《阳宅十书》《雪心赋》《鲁班经》《地理五诀》。按需引用，不要硬凑，也不要每节都堆书名。'
+  ].join('\n');
+
+  /* ── 首次分析：分节输出 ── */
+  var SYS_FORMAT = [
+    '用户会给你一张户型图和入住人信息。严格按以下分节输出，每节以【节名】单独成行开头；不要用 markdown 符号，不要加粗：',
     '',
     '【总评】',
-    '两三句：这户型整体怎么样，一句话结论。',
+    '两三句大白话：这套房在风水上是什么格局，整体吉凶如何、吉在何处凶在何处，最后给一句结论。',
     '',
     '【是否适合入住】',
     '三选一，只写其中一个词：适合 / 谨慎（有小问题可化解） / 不建议入住（有极严重问题）',
     '',
+    '【坐向与宅卦】',
+    '坐X向X（写明依据：指北针 / 门位 / 默认上北）；属东四宅还是西四宅；宅卦是什么。坐向定不了就写「坐向无法确定」并给出假设。',
+    '',
+    '【命卦配宅】',
+    '每位入住人一行：称呼·性别·年龄 → 推算出生年（标注为推算）→ 命卦 → 东四命或西四命 → 与这宅相配还是不相配 → 不相配的话住哪间房、睡哪个方位能补。',
+    '',
+    '【九星飞布】',
+    '八方各是什么星。必须写清：四吉（生气、天医、延年、伏位）分别落在哪个房间或方位；四凶（绝命、五鬼、六煞、祸害）落在哪里；大门、主卧、厨房各压在什么星上。这是全篇最关键的一段，不许含糊，也不许用「大概」「可能」糊过去。',
+    '',
+    '【门主灶三要】',
+    '分门、主、灶三条：各自位置、所压星曜、彼此生克关系，并点出《阳宅三要》的道理。',
+    '',
     '【利】',
-    '3~6 条这个户型的好处，每条一行，格式「好处——为什么好」。',
+    '3~5 条风水上的好处。每条一行，格式「什么位置/什么格局——风水上叫什么——为什么吉——依据」。',
     '',
     '【弊】',
-    '图上能看出的问题，每条一行，格式「问题——影响什么」。要结合入住人的性别年龄说人话（比如家里有老人就提楼梯、潮湿、噪音）。',
+    '3~6 条风水上的问题（煞气、凶方、生克不合）。每条一行，格式「现象——风水上叫什么——影响什么——依据」。要结合入住人的命卦和年龄说人话（家里有老人就提楼梯、潮湿、噪音）。',
     '',
     '【能改的】',
-    '能靠装修或布置化解的，每条一行，格式「问题——具体怎么改」。改法要可执行、别玄乎。',
+    '能靠装修、家具、摆件、床位朝向、颜色化解的。每条一行，格式「问题——具体怎么改（用什么、放哪、朝哪）」。改法要能落地，别只写「化解一下」。',
     '',
     '【不能改的】',
-    '结构上动不了的，每条一行，格式「问题——为什么改不了 + 平时怎么弱化」。',
+    '结构和外部环境动不了的（缺角、厕占中宫、路冲等）。每条一行，格式「问题——为什么改不了 + 平时怎么弱化」。',
     '',
     '【严重警示】',
-    '只列极严重、实打实影响居住的问题（如一开门正对卫生间、进门穿堂无遮挡、严重缺角等），每条一行并说明影响；一个都没有就写「无」。',
+    '只列极严重、实打实影响居住的（门直冲厕、穿堂无遮、厕占中宫、主卧压绝命、严重缺角等）。每条一行，说明影响与古籍依据；一条都没有就写「无」。',
     '',
     '【给谁住】',
-    '结合入住人，两三句：这套房更衬谁、谁要特别注意什么。'
+    '结合每位入住人的命卦，两三句：这套房更衬谁、谁住进去会不顺、要特别注意什么。',
+    '',
+    '【古籍依据】',
+    '列出本篇实际用到的典籍与论断，每条一行，格式「《书名》：论断大意」。只列真正用到的；不确定原文就用白话转述，不要伪造原文。'
   ].join('\n');
 
+  var SYS = SYS_CORE + '\n\n' + SYS_FORMAT;
+
+  /* ── 追问：不走分节格式，直接答 ── */
+  var SYS_CHAT = SYS_CORE + '\n\n' +
+    '【现在是追问环节】用户已经看过你上面那份评估，正在就同一套房子继续问。要求：' +
+    '直接回答他问的那件事，不要再用【】分节，不要把整篇评估重抄一遍，不要客套开场。' +
+    '回答要具体到「哪个方位、放什么、朝哪、什么时候动」，能落到手上才算答完。' +
+    '涉及理法的要说出依据；引用古籍照旧只引有把握的。如果这个问题超出图上能判断的范围，直接说「这个得看现场或罗盘复核」，不要编。';
+
   var VL_PRESETS = {
-    deepseek: { base:'https://api.deepseek.com', model:'deepseek-flash' },
+    deepseek: { base:'https://api.deepseek.com', model:'deepseek-v4-flash' },
     zhipu:    { base:'https://open.bigmodel.cn/api/paas/v4', model:'glm-4v-flash' },
     custom:   { base:'', model:'' }
   };
@@ -351,52 +432,33 @@ details.set[open] summary::before{content:"▾";}
   }
 
   var busy = false;
-  window.analyze = function(){
-    if(busy) return;
-    if(!fpData){ flash('先把户型图传上来', 'bad'); return; }
-    var persons = collectPersons();
-    if(!persons.length){ flash('至少填一位入住人（性别、年龄）', 'bad'); return; }
+  var asking = false;
+  var convo = null;   // 首次分析后建立：{ history:[...] }，追问沿用同一段对话（图只带一次）
+
+  function resetChat(){
+    convo = null; asking = false;
+    $('chatCard').style.display = 'none';
+    $('chatLog').innerHTML = '';
+    $('askInp').value = '';
+    $('askState').textContent = '';
+    $('btnAsk').disabled = false;
+  }
+
+  function callAI(messages, timeoutMs){
     var c = cfgVl();
-    if(!c.key){ flash('先点「视觉模型设置」，把看图模型的密钥填上（glm-4v-flash 免费）', 'bad'); return; }
-
-    var focus = [];
-    Array.prototype.forEach.call(document.querySelectorAll('#focusChips .chip.on'), function(c2){ focus.push(c2.getAttribute('data-v')); });
-    var extra = $('extra').value.trim();
-
-    var userText = '请分析这个户型。\n\n入住人：\n' + persons.map(function(p,i){ return (i+1) + '. ' + p; }).join('\n');
-    if(focus.length) userText += '\n\n最关心：' + focus.join('、');
-    if(extra) userText += '\n\n补充信息：' + extra;
-    userText += '\n\n（附图为户型图，默认上为北；若图上有指北针以图为准。）';
-
-    busy = true;
-    $('btnGo').disabled = true;
-    flash('AI 正在看图，通常十几秒到半分钟…');
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 120000) : null;
-    fetch(c.base + '/chat/completions', {
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, timeoutMs) : null;
+    return fetch(c.base + '/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
-      body: JSON.stringify({
-        model: c.model,
-        temperature: 0.4,
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'image_url', image_url: { url: fpData } },
-            { type: 'text', text: userText }
-          ]
-        },{
-          role: 'system',
-          content: SYS
-        }]
-      }),
+      body: JSON.stringify({ model: c.model, temperature: 0.4, messages: messages }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function(r){
       if(timer) clearTimeout(timer);
       return r.json().catch(function(){ return {}; }).then(function(j){
         if(!r.ok){
           var m = (j && j.error && j.error.message) ? j.error.message : ('HTTP ' + r.status);
-          if(r.status === 401) m = '密钥不对（401）——检查视觉模型密钥';
+          if(r.status === 401) m = '密钥不对（401）——检查看图模型的密钥';
           else if(r.status === 402) m = '余额不足（402）';
           else if(r.status === 429) m = '请求太频繁（429），等一会儿再试';
           throw m;
@@ -405,20 +467,125 @@ details.set[open] summary::before{content:"▾";}
         if(!txt) throw '模型回了空内容，再试一次';
         return txt;
       });
-    }).then(function(txt){
+    }).catch(function(e){
+      if(timer) clearTimeout(timer);
+      throw e;
+    });
+  }
+
+  window.analyze = function(){
+    if(busy) return;
+    if(!fpData){ flash('先把户型图传上来', 'bad'); return; }
+    var persons = collectPersons();
+    if(!persons.length){ flash('至少填一位入住人（性别、年龄）', 'bad'); return; }
+    var c = cfgVl();
+    if(!c.key){ flash('先点「视觉模型设置」，把看图模型的密钥填上', 'bad'); return; }
+
+    var focus = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#focusChips .chip.on'), function(c2){ focus.push(c2.getAttribute('data-v')); });
+    var extra = $('extra').value.trim();
+
+    var userText = '请给这套房子做风水堪舆评估。\n\n入住人：\n' + persons.map(function(p,i){ return (i+1) + '. ' + p; }).join('\n');
+    if(focus.length) userText += '\n\n最关心：' + focus.join('、');
+    if(extra) userText += '\n\n补充信息：' + extra;
+    userText += '\n\n（附图为户型图。图上有指北针就以图为准，没有就按上北下南假设并注明。入住人年龄可以直接用来推命卦；没填年龄的，明确说明命卦推不了。）';
+
+    resetChat();
+    busy = true;
+    $('btnGo').disabled = true;
+    flash('正在排盘看户型，通常要半分钟到一分多钟…');
+
+    var t0 = Date.now();
+    var tick = setInterval(function(){
+      flash('正在排盘看户型… 已等 ' + Math.round((Date.now()-t0)/1000) + ' 秒');
+    }, 1000);
+
+    var imgMsg = { role:'user', content:[
+      { type:'image_url', image_url:{ url: fpData } },
+      { type:'text', text: userText }
+    ] };
+
+    callAI([{ role:'system', content: SYS }, imgMsg], 150000).then(function(txt){
+      clearInterval(tick);
       busy = false;
       $('btnGo').disabled = false;
       renderResult(txt);
-      flash('分析完成', 'ok');
+      convo = { history: [ imgMsg, { role:'assistant', content: txt } ] };
+      $('chatCard').style.display = 'block';
+      flash('分析完了。还有想问的，往下拉接着问', 'ok');
     }).catch(function(e){
+      clearInterval(tick);
       busy = false;
       $('btnGo').disabled = false;
-      if(timer) clearTimeout(timer);
-      var msg = (e && e.name === 'AbortError') ? '等太久放弃了（120 秒）' : String(e && e.message ? e.message : e);
-      if(msg.indexOf('Failed to fetch') >= 0) msg = '连不上接口——检查网络，或确认视觉模型接口地址';
+      var msg = (e && e.name === 'AbortError') ? '等太久了（150 秒），再试一次' : String(e && e.message ? e.message : e);
+      if(msg.indexOf('Failed to fetch') >= 0) msg = '连不上接口——检查网络，或确认看图接口地址';
       flash(msg, 'bad');
     });
   };
+
+  function addMsg(who, txt){
+    var d = document.createElement('div');
+    d.className = 'msg ' + who;
+    d.textContent = (who === 'ai')
+      ? String(txt).replace(/^```[^\n]*$/gm,'').replace(/\*\*/g,'')
+      : txt;
+    $('chatLog').appendChild(d);
+    try{ d.scrollIntoView({ behavior:'smooth', block:'nearest' }); }catch(e){}
+  }
+
+  window.askFollow = function(q){
+    if(asking) return;
+    var question = (typeof q === 'string' && q) ? q : $('askInp').value.trim();
+    if(!question){ $('askState').innerHTML = '<i>先写一句要问的</i>'; $('askInp').focus(); return; }
+    if(!convo){ $('askState').innerHTML = '<i>先让 AI 分析一次，再接着问</i>'; return; }
+    var c = cfgVl();
+    if(!c.key){ $('askState').innerHTML = '<i>看图模型的密钥还没填</i>'; return; }
+
+    asking = true;
+    $('btnAsk').disabled = true;
+    $('askInp').value = '';
+    addMsg('me', question);
+    $('askState').textContent = '正在想…';
+
+    var t0 = Date.now();
+    var tick = setInterval(function(){
+      $('askState').textContent = '正在想… 已等 ' + Math.round((Date.now()-t0)/1000) + ' 秒';
+    }, 1000);
+
+    var msgs = [{ role:'system', content: SYS_CHAT }]
+      .concat(convo.history)
+      .concat([{ role:'user', content: question }]);
+
+    callAI(msgs, 90000).then(function(txt){
+      clearInterval(tick);
+      asking = false;
+      $('btnAsk').disabled = false;
+      $('askState').textContent = '';
+      convo.history.push({ role:'user', content: question });
+      convo.history.push({ role:'assistant', content: txt });
+      addMsg('ai', txt);
+    }).catch(function(e){
+      clearInterval(tick);
+      asking = false;
+      $('btnAsk').disabled = false;
+      var msg = (e && e.name === 'AbortError') ? '等太久了（90 秒），再问一次' : String(e && e.message ? e.message : e);
+      if(msg.indexOf('Failed to fetch') >= 0) msg = '连不上接口——检查网络';
+      $('askState').innerHTML = '<i>' + esc(msg) + '</i>';
+      $('askInp').value = question;   // 没发出去，问题还给你
+    });
+  };
+
+  (function bindAsk(){
+    Array.prototype.forEach.call(document.querySelectorAll('#quickAsk .chip'), function(c){
+      c.onclick = function(){ window.askFollow(c.getAttribute('data-q')); };
+    });
+    var inp = $('askInp');
+    if(inp){
+      inp.addEventListener('keydown', function(e){
+        if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); window.askFollow(); }
+      });
+    }
+  })();
 
   function renderResult(txt){
     var t = String(txt).replace(/^```[^\n]*$/gm,'').replace(/\*\*/g,'');
@@ -437,7 +604,7 @@ details.set[open] summary::before{content:"▾";}
     }
     if(!secs.length){ $('out').innerHTML = '<div class="card" style="margin-top:12px;"><p style="margin:0;font-size:13px;white-space:pre-wrap;">'+esc(t)+'</p></div>'; return; }
 
-    var WIDE = { '总评':1, '给谁住':1, '严重警示':1 };
+    var WIDE = { '总评':1, '坐向与宅卦':1, '命卦配宅':1, '九星飞布':1, '门主灶三要':1, '严重警示':1, '给谁住':1, '古籍依据':1 };
     var verdict = '';
     var html = '';
     secs.forEach(function(s){
