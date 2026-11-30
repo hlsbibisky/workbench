@@ -143,6 +143,44 @@ details.set[open] summary::before{content:"▾";}
   .askrow{flex-direction:column;}
   .askrow .btn{width:100%;height:42px;}
 }
+
+/* ── 历史记录 ── */
+.histbtn{margin-left:auto;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 16px;font-size:13px;cursor:pointer;color:var(--sub);font-family:inherit;transition:.15s;display:flex;align-items:center;gap:6px;}
+.histbtn:hover{border-color:var(--accent);color:var(--accent);}
+.histbtn b{color:var(--accent);font-weight:700;font-size:12.5px;background:var(--mark);border-radius:999px;padding:0 7px;line-height:18px;min-width:18px;text-align:center;}
+.histmask{position:fixed;inset:0;background:rgba(58,54,49,.38);z-index:900;display:none;align-items:center;justify-content:center;padding:16px;}
+.histmask.show{display:flex;}
+.histbox{width:min(720px,100%);max-height:calc(100dvh - 32px);background:var(--bg);border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 22px 60px rgba(58,54,49,.28);}
+.histhead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);background:#fffdf9;}
+.histtitle{font-size:15px;font-weight:700;display:flex;align-items:baseline;gap:9px;}
+.histsub{font-size:12px;color:var(--sub);font-weight:400;}
+.histx{flex:none;border:0;background:transparent;font-size:17px;line-height:1;cursor:pointer;color:var(--sub);padding:6px 8px;border-radius:8px;font-family:inherit;}
+.histx:hover{background:var(--mark);color:var(--accent);}
+.histlist{flex:1;min-height:0;overflow-y:auto;padding:12px;}
+.histfoot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--sub);background:#fffdf9;}
+.hitem{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:10px;cursor:pointer;transition:.15s;}
+.hitem:last-child{margin-bottom:0;}
+.hitem:hover{border-color:var(--accent);box-shadow:var(--shadow);}
+.hitem img{width:88px;height:66px;object-fit:contain;border-radius:8px;border:1px solid var(--line);flex:none;background:#f7f4ee;}
+.hmain{flex:1;min-width:0;}
+.htop{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;}
+.hbadge{font-size:11px;padding:1px 9px;border-radius:999px;font-weight:600;white-space:nowrap;}
+.hbadge.ok{background:#eaf3de;color:#3b6d11;}
+.hbadge.mid{background:#faeeda;color:#8a5a12;}
+.hbadge.bad{background:#fcebeb;color:#a32d2d;}
+.hbadge.plain{background:var(--mark);color:#8d5233;}
+.htime{font-size:11.5px;color:var(--sub);}
+.hsum{font-size:12.5px;color:#5b5148;line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.hdel{flex:none;border:0;background:transparent;color:#c3b8aa;font-size:17px;line-height:1;cursor:pointer;padding:4px 7px;border-radius:7px;font-family:inherit;}
+.hdel:hover{color:var(--bad);background:#fdf3f3;}
+.hempty{text-align:center;color:var(--sub);font-size:13px;line-height:2;padding:48px 16px;}
+@media (max-width:560px){
+  .histbtn{padding:8px 12px;font-size:12.5px;}
+  .histmask{padding:10px;}
+  .histbox{max-height:calc(100dvh - 20px);}
+  .hitem img{width:66px;height:54px;}
+  .histtitle .histsub{display:none;}
+}
 </style>
 </head>
 <body>
@@ -151,6 +189,7 @@ details.set[open] summary::before{content:"▾";}
   <div class="tabs">
     <button class="tab on" id="tabCheck" onclick="switchTab('check')">AI 户型检测</button>
     <button class="tab" id="tabBook" onclick="switchTab('book')">户型图鉴 · 参考</button>
+    <button class="histbtn" id="btnHist" onclick="histOpen()">历史记录 <b id="histCount">0</b></button>
   </div>
 
   <div class="pane show" id="paneCheck">
@@ -257,6 +296,20 @@ details.set[open] summary::before{content:"▾";}
 
 </div>
 
+<div class="histmask" id="histMask" onclick="if(event.target===this)histClose()">
+  <div class="histbox">
+    <div class="histhead">
+      <div class="histtitle">历史记录<span class="histsub">分析过的户型都在这里</span></div>
+      <button class="histx" onclick="histClose()" title="关闭">✕</button>
+    </div>
+    <div class="histlist" id="histList"></div>
+    <div class="histfoot">
+      <span>最多留 12 条，超出或空间不足时自动删最旧的</span>
+      <button class="btn mini" onclick="histClear()">清空</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
@@ -274,7 +327,7 @@ details.set[open] summary::before{content:"▾";}
     if(t==='book' && !bookLoaded){ $('bookFrame').src = '户型图鉴.html?v=20260922d'; bookLoaded = true; }
   };
 
-  window.addPerson = function(){
+  function addPersonRow(p){
     var d = document.createElement('div');
     d.className = 'person';
     d.innerHTML = '<input type="text" class="p-name" placeholder="称呼（可空）">' +
@@ -282,7 +335,14 @@ details.set[open] summary::before{content:"▾";}
       '<input type="number" class="p-age" placeholder="年龄" min="1" max="100">' +
       '<button class="btn mini" onclick="delPerson(this)">×</button>';
     $('persons').appendChild(d);
-  };
+    if(p){
+      d.querySelector('.p-name').value = p.name || '';
+      d.querySelector('.p-sex').value = p.sex || '';
+      d.querySelector('.p-age').value = p.age || '';
+    }
+    return d;
+  }
+  window.addPerson = function(){ addPersonRow(null); };
   window.delPerson = function(btn){
     var box = $('persons');
     if(box.querySelectorAll('.person').length <= 1){ flash('至少要留一个入住人', 'bad'); return; }
@@ -442,17 +502,140 @@ details.set[open] summary::before{content:"▾";}
     };
   }
 
-  function collectPersons(){
+  function collectPersonsRaw(){
     var arr = [];
     Array.prototype.forEach.call(document.querySelectorAll('#persons .person'), function(row){
       var name = row.querySelector('.p-name').value.trim();
       var sex = row.querySelector('.p-sex').value;
       var age = row.querySelector('.p-age').value.trim();
       if(!name && !sex && !age) return;
-      arr.push((name||'入住人') + (sex? '，'+sex : '') + (age? '，'+age+'岁' : ''));
+      arr.push({ name:name, sex:sex, age:age });
     });
     return arr;
   }
+  function collectPersons(){
+    return collectPersonsRaw().map(function(p){
+      return (p.name||'入住人') + (p.sex? '，'+p.sex : '') + (p.age? '，'+p.age+'岁' : '');
+    });
+  }
+
+  /* ── 历史记录：只存本机 localStorage，不上云 ── */
+  var HIST_KEY = 'fs_hist_v1';
+  var HIST_MAX = 12;
+  var HIST_LIMIT = 3800000;   // 字符上限，留出余量给 5MB 配额
+  var curHistId = null;
+
+  function histAll(){
+    try{
+      var a = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    }catch(e){ return []; }
+  }
+  function histItemSize(h){
+    return (h.img ? h.img.length : 0) + (h.answer ? h.answer.length : 0) + 800;
+  }
+  function histWrite(arr){
+    if(!arr.length){
+      try{ localStorage.removeItem(HIST_KEY); }catch(e){}
+      return 0;
+    }
+    // 按体积从新到旧装；至少给最新一条留位置，装不下就少留最旧的几条
+    var total = 0, keep = 0;
+    for(var i=0;i<arr.length;i++){
+      var sz = histItemSize(arr[i]);
+      if(i > 0 && total + sz > HIST_LIMIT) break;
+      total += sz; keep++;
+    }
+    var out = arr.slice(0, keep);
+    try{
+      localStorage.setItem(HIST_KEY, JSON.stringify(out));
+      return out.length;
+    }catch(e){
+      // 配额爆了：逐条减少再试。**绝不能 removeItem** —— setItem 失败时旧数据还在，
+      // 一旦删掉就把用户全部历史清空了（新图太大时的典型事故）。
+      for(var n = out.length - 1; n >= 1; n--){
+        try{ localStorage.setItem(HIST_KEY, JSON.stringify(out.slice(0,n))); return n; }catch(e2){}
+      }
+      return 0;
+    }
+  }
+  function histRefresh(){
+    var arr = histAll();
+    var c = $('histCount'); if(c) c.textContent = arr.length;
+    var box = $('histList'); if(!box) return;
+    if(!arr.length){
+      box.innerHTML = '<div class="hempty">还没有记录。<br>分析完一套房子，会自动存到这里。</div>';
+      return;
+    }
+    var pad = function(n){ return n < 10 ? '0'+n : ''+n; };
+    box.innerHTML = arr.map(function(h){
+      var v = h.verdict || '';
+      var cls = /不建议/.test(v) ? 'bad' : (/谨慎/.test(v) ? 'mid' : (/适合/.test(v) ? 'ok' : 'plain'));
+      var d = new Date(h.ts);
+      var time = (d.getMonth()+1) + '月' + d.getDate() + '日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      return '<div class="hitem" onclick="histLoad(\''+h.id+'\')">' +
+        '<img src="'+h.img+'" alt="">' +
+        '<div class="hmain">' +
+          '<div class="htop"><span class="hbadge '+cls+'">'+esc(v || '已存档')+'</span><span class="htime">'+time+'</span></div>' +
+          '<div class="hsum">'+esc(h.summary || '')+'</div>' +
+        '</div>' +
+        '<button class="hdel" title="删掉这条" onclick="event.stopPropagation();histDel(\''+h.id+'\')">×</button>' +
+      '</div>';
+    }).join('');
+  }
+  window.histOpen = function(){
+    histRefresh();
+    $('histMask').classList.add('show');
+  };
+  window.histClose = function(){ $('histMask').classList.remove('show'); };
+  window.histDel = function(id){
+    var arr = histAll().filter(function(h){ return h.id !== id; });
+    histWrite(arr);
+    if(curHistId === id) curHistId = null;
+    histRefresh();
+  };
+  window.histClear = function(){
+    if(!histAll().length) return;
+    if(!window.confirm('清空全部历史记录？删了就找不回来了。')) return;
+    try{ localStorage.removeItem(HIST_KEY); }catch(e){}
+    curHistId = null;
+    histRefresh();
+  };
+  window.histLoad = function(id){
+    var arr = histAll(), h = null;
+    for(var i=0;i<arr.length;i++){ if(arr[i].id === id){ h = arr[i]; break; } }
+    if(!h){ return; }
+    window.histClose();
+
+    fpData = h.img;
+    $('fpImg').src = h.img;
+    $('fpPreview').style.display = 'flex';
+    $('fpDrop').style.display = 'none';
+
+    var ps = (h.persons && h.persons.length) ? h.persons : [{name:'',sex:'',age:''}];
+    $('persons').innerHTML = '';
+    ps.forEach(function(p){ addPersonRow(p); });
+
+    Array.prototype.forEach.call(document.querySelectorAll('#focusChips .chip'), function(c){
+      c.classList.toggle('on', (h.focus || []).indexOf(c.getAttribute('data-v')) >= 0);
+    });
+    $('extra').value = h.extra || '';
+
+    renderResult(h.answer);
+    $('chatLog').innerHTML = '';
+    (h.chat || []).forEach(function(m){ addMsg(m.role === 'user' ? 'me' : 'ai', m.content); });
+
+    convo = { history: [
+      { role:'user', content:[
+          { type:'image_url', image_url:{ url: h.img } },
+          { type:'text', text: h.userText || '请给这套房子做风水堪舆评估。' }
+        ] },
+      { role:'assistant', content: h.answer }
+    ].concat(h.chat || []) };
+    curHistId = h.id;
+    $('chatCard').style.display = 'block';
+    flash('已打开这条记录，可以接着问', 'ok');
+  };
 
   var busy = false;
   var asking = false;
@@ -460,6 +643,7 @@ details.set[open] summary::before{content:"▾";}
 
   function resetChat(){
     convo = null; asking = false;
+    curHistId = null;
     $('chatCard').style.display = 'none';
     $('chatLog').innerHTML = '';
     $('askInp').value = '';
@@ -534,8 +718,39 @@ details.set[open] summary::before{content:"▾";}
       $('btnGo').disabled = false;
       renderResult(txt);
       convo = { history: [ imgMsg, { role:'assistant', content: txt } ] };
+
+      // 自动存档：图 + 入住人 + 关注点 + 完整解读，带时间
+      var savedHist = 0;
+      try{
+        var vm = /【是否适合入住】[^\n]*\n*\s*([^\n【]+)/.exec(txt);
+        var gm = /【总评】[^\n]*\n*\s*([\s\S]*?)(?=\n【|$)/.exec(txt);
+        curHistId = 'h' + Date.now() + Math.floor(Math.random()*1000);
+        var arr = histAll();
+        arr.unshift({
+          id: curHistId,
+          ts: Date.now(),
+          img: fpData,
+          userText: userText,
+          persons: collectPersonsRaw(),
+          focus: focus,
+          extra: extra,
+          answer: txt,
+          verdict: vm ? vm[1].trim() : '',
+          summary: gm ? gm[1].replace(/\s+/g,' ').trim().slice(0,90) : '',
+          chat: []
+        });
+        if(arr.length > HIST_MAX) arr = arr.slice(0, HIST_MAX);
+        savedHist = histWrite(arr);
+        histRefresh();
+      }catch(e){}
+
       $('chatCard').style.display = 'block';
-      flash('分析完了。还有想问的，往下拉接着问', 'ok');
+      if(savedHist){
+        flash('分析完了，已存进历史。还有想问的，往下拉接着问', 'ok');
+      }else{
+        curHistId = null;
+        flash('分析完了，但本机空间不够，这条没能存进历史', 'bad');
+      }
     }).catch(function(e){
       clearInterval(tick);
       busy = false;
@@ -587,6 +802,16 @@ details.set[open] summary::before{content:"▾";}
       convo.history.push({ role:'user', content: question });
       convo.history.push({ role:'assistant', content: txt });
       addMsg('ai', txt);
+      // 追问也并进同一条历史
+      if(curHistId){
+        try{
+          var ha = histAll();
+          for(var hi=0; hi<ha.length; hi++){
+            if(ha[hi].id === curHistId){ ha[hi].chat = convo.history.slice(2); break; }
+          }
+          histWrite(ha);
+        }catch(e){}
+      }
     }).catch(function(e){
       clearInterval(tick);
       asking = false;
@@ -609,6 +834,13 @@ details.set[open] summary::before{content:"▾";}
       });
     }
   })();
+
+  histRefresh();
+  document.addEventListener('keydown', function(e){
+    if((e.key === 'Escape' || e.keyCode === 27) && $('histMask').classList.contains('show')){
+      window.histClose();
+    }
+  });
 
   function renderResult(txt){
     var t = String(txt).replace(/^```[^\n]*$/gm,'').replace(/\*\*/g,'');
