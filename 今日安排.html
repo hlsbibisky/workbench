@@ -7,97 +7,235 @@
 <style>
   :root{
     --bg:#f7f4ee; --card:#fffdf9; --ink:#3a3631; --sub:#8a837a; --line:#ece5da;
-    --accent:#b8714e; --mark:#f0e3d6; --done:#b0a795;
+    --accent:#b8714e; --mark:#f0e3d6; --done:#b0a795; --green:#7d9a72;
     --font:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
   }
   *{box-sizing:border-box; margin:0;}
   body{background:var(--bg); color:var(--ink); font-family:var(--font); line-height:1.55;
        -webkit-font-smoothing:antialiased; padding:16px 20px 60px;}
   ::selection{background:var(--mark);}
-  /* 满宽，不做居中窄栏 */
-  .wrap{width:100%;}
+  .twrap{width:100%;}
 
-  /* 右上角只放日期与进度，不放与外壳重复的大标题 */
-  .dline{display:flex; justify-content:flex-end; align-items:baseline; gap:12px;
-         font-size:12px; color:var(--sub); letter-spacing:1px; margin-bottom:10px;}
-  .dline b{color:var(--accent); font-weight:600; letter-spacing:0;}
+  /* 顶栏：左边日期与进度，右边「今日 / 历史」切换（不放与外壳重复的大标题） */
+  .thead{display:flex; align-items:center; justify-content:space-between; gap:12px;
+         flex-wrap:wrap; margin-bottom:12px;}
+  .thleft{display:flex; align-items:baseline; gap:10px; font-size:12.5px; color:var(--sub); letter-spacing:1px;}
+  .thleft b{color:var(--accent); font-weight:600; letter-spacing:0; font-variant-numeric:tabular-nums;}
+  .tseg{display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff;}
+  .tseg button{border:0; background:transparent; color:var(--sub); font-family:inherit;
+      font-size:13px; padding:6px 18px; cursor:pointer; transition:.15s; line-height:1.5;}
+  .tseg button.on{background:var(--accent); color:#fff;}
 
-  .card{background:var(--card); border:1px solid var(--line); border-radius:14px;
+  /* 卡片 / 条目 —— 类名一律带 t 前缀，避开外壳手机版通配（.card/.item/.row 会被竖排） */
+  .tcard{background:var(--card); border:1px solid var(--line); border-radius:14px;
         box-shadow:0 1px 3px rgba(58,54,49,.06), 0 10px 30px rgba(58,54,49,.05);
         padding:6px 20px 16px;}
-
-  /* 一条安排 */
-  .item{display:flex; align-items:flex-start; gap:12px; padding:13px 2px;
-        border-bottom:1px dashed var(--line);}
-  .item:last-child{border-bottom:0;}
-  .ck{flex:0 0 21px; width:21px; height:21px; margin-top:2px; border:1.6px solid #d8cfc0;
+  .titem{display:flex; align-items:flex-start; gap:12px; padding:13px 2px; border-bottom:1px dashed var(--line);}
+  .titem:last-child{border-bottom:0;}
+  .tck{flex:0 0 21px; width:21px; height:21px; margin-top:2px; border:1.6px solid #d8cfc0;
       border-radius:6px; cursor:pointer; display:grid; place-items:center; color:#fff;
       font-size:12px; line-height:1; background:#fff; user-select:none; transition:.15s;}
-  .ck:hover{border-color:var(--accent);}
-  .ck span{opacity:0; transition:.15s;}
-  .item.done .ck{background:var(--accent); border-color:var(--accent);}
-  .item.done .ck span{opacity:1;}
-
-  .txt{flex:1; min-width:0; font-size:15.5px; word-break:break-word; cursor:text; padding:0 2px;}
-  .item.done .txt{color:var(--done); text-decoration:line-through; text-decoration-color:#cfc6b4;}
-
-  .del{flex:0 0 auto; border:0; background:transparent; color:#d8cfc0; cursor:pointer;
+  .tck:hover{border-color:var(--accent);}
+  .tck span{opacity:0; transition:.15s;}
+  .titem.done .tck{background:var(--accent); border-color:var(--accent);}
+  .titem.done .tck span{opacity:1;}
+  .ttxt{flex:1; min-width:0; font-size:15.5px; word-break:break-word; cursor:text; padding:0 2px;}
+  .titem.done .ttxt{color:var(--done); text-decoration:line-through; text-decoration-color:#cfc6b4;}
+  .tdel{flex:0 0 auto; border:0; background:transparent; color:#d8cfc0; cursor:pointer;
        font-size:14px; padding:2px 7px; border-radius:7px; opacity:0; transition:.15s;
-       font-family:inherit; margin-top:1px;}
-  .item:hover .del{opacity:1;}
-  .del:hover{color:var(--accent); background:var(--mark);}
+       font-family:inherit; margin-top:1px; line-height:1.4;}
+  .titem:hover .tdel{opacity:1;}
+  .tdel:hover{color:var(--accent); background:var(--mark);}
 
   /* 添加一条 */
-  .addrow{display:flex; gap:10px; padding-top:16px; margin-top:6px; border-top:1px solid var(--line);}
-  .addrow input{flex:1; min-width:0; border:1px solid var(--line); background:#fff;
+  .tadd{display:flex; gap:10px; padding-top:16px; margin-top:6px; border-top:1px solid var(--line);}
+  .tadd input{flex:1; min-width:0; border:1px solid var(--line); background:#fff;
       border-radius:10px; padding:10px 14px; font-family:inherit; font-size:15px;
       color:var(--ink); outline:none;}
-  .addrow input:focus{border-color:var(--accent);}
-  .addbtn{flex:0 0 auto; border:1px solid var(--accent); background:var(--accent); color:#fff;
+  .tadd input:focus{border-color:var(--accent);}
+  .taddbtn{flex:0 0 auto; border:1px solid var(--accent); background:var(--accent); color:#fff;
       border-radius:10px; padding:10px 20px; font-family:inherit; font-size:14px;
-      cursor:pointer; transition:.15s;}
-  .addbtn:hover{background:#a05f3d;}
+      cursor:pointer; transition:.15s; line-height:1.5;}
+  .taddbtn:hover{background:#a05f3d;}
 
-  .empty{color:#c4bbaa; font-size:14px; padding:22px 2px;}
+  /* 常用项目（从历史里自动收集，点一下直接加到今天） */
+  .tchips{display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+      padding-top:12px; margin-top:14px; border-top:1px solid var(--line);}
+  .tchiplabel{font-size:11.5px; letter-spacing:1.5px; color:#b5aa98; margin-right:2px;}
+  .tchip{border:1px solid #e7dbc9; background:#fdf8f1; color:#7d6c58; border-radius:999px;
+      padding:5px 12px; font-family:inherit; font-size:13px; cursor:pointer; transition:.15s;
+      line-height:1.5; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .tchip:hover{border-color:var(--accent); color:var(--accent); background:#fbeee4;}
+
+  /* 昨天没做完的提示条 */
+  .tbanner{display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+      background:#fbf2e6; border:1px solid #f0ddc6; border-radius:12px;
+      padding:9px 14px; margin-bottom:10px; font-size:13px; color:#8a7156;}
+  .tbanner .bbtn{margin-left:auto; border:1px solid #e2c9a8; background:#fff;
+      color:var(--accent); border-radius:8px; padding:4px 12px; font-family:inherit;
+      font-size:12.5px; cursor:pointer; line-height:1.5;}
+  .tbanner .bbtn:hover{background:var(--accent); border-color:var(--accent); color:#fff;}
+
+  .tempty{color:#c4bbaa; font-size:14px; padding:20px 2px;}
+
+  /* ===== 历史视图 ===== */
+  .thist{display:grid; grid-template-columns:minmax(190px,250px) 1fr; gap:14px; align-items:start;}
+  .tside{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 12px 10px;
+      box-shadow:0 1px 3px rgba(58,54,49,.05);}
+  .tjump{display:flex; gap:6px; margin-bottom:10px;}
+  .tjump input{flex:1; min-width:0; border:1px solid var(--line); background:#fff; border-radius:9px;
+      padding:6px 8px; font-family:inherit; font-size:13px; color:var(--ink); outline:none;}
+  .tjump input:focus{border-color:var(--accent);}
+  .tmini{border:1px solid var(--line); background:#fff; color:var(--sub); border-radius:8px;
+      padding:4px 9px; font-family:inherit; font-size:12.5px; cursor:pointer; line-height:1.5;}
+  .tmini:hover{border-color:var(--accent); color:var(--accent);}
+  .tmonth{display:flex; align-items:center; justify-content:space-between; gap:6px;
+      padding:2px 2px 8px; border-bottom:1px solid var(--line); margin-bottom:8px;}
+  .tmonth b{font-size:13.5px; color:var(--ink); font-weight:600; letter-spacing:.3px;}
+  .tsum{font-size:11.5px; color:#a99e8c; line-height:1.7; padding:0 2px 6px;}
+  .tdaylist{max-height:52vh; overflow-y:auto; margin:0 -4px; padding:0 4px;}
+  .tdaylist::-webkit-scrollbar{width:6px;}
+  .tdaylist::-webkit-scrollbar-thumb{background:#e2d8c8; border-radius:3px;}
+  .tday{display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:9px;
+      cursor:pointer; font-size:13.5px; color:var(--ink); transition:.12s;}
+  .tday:hover{background:#faf5ec;}
+  .tday.on{background:var(--mark);}
+  .tday .dw{font-size:11.5px; color:#b0a695;}
+  .tday .df{margin-left:auto; font-size:12px; color:var(--sub); font-variant-numeric:tabular-nums;}
+  .tday .df.full{color:var(--green);}
+  .tday .df.zero{color:#c4bbaa;}
+
+  .tdetail{background:var(--card); border:1px solid var(--line); border-radius:14px;
+      padding:16px 20px 14px; min-height:220px; box-shadow:0 1px 3px rgba(58,54,49,.05);}
+  .tdhead{display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap; padding-bottom:10px;
+      border-bottom:1px solid var(--line);}
+  .tdtitle{font-size:16px; font-weight:600; letter-spacing:.5px;}
+  .tdmeta{font-size:12.5px; color:var(--sub); margin-top:3px;}
+  .tdacts{display:flex; gap:8px; margin-left:auto; flex-wrap:wrap;}
+  .tbtn{border:1px solid #e2d5c2; background:#fff; color:#7d6c58; border-radius:9px;
+      padding:5px 12px; font-family:inherit; font-size:12.5px; cursor:pointer; transition:.15s;
+      line-height:1.5;}
+  .tbtn:hover{border-color:var(--accent); color:var(--accent);}
+  .tbtn.primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .tbtn.primary:hover{background:#a05f3d; color:#fff;}
+  .tdbar{height:6px; border-radius:99px; background:#efe7db; overflow:hidden; margin:12px 0 4px;}
+  .tdbar i{display:block; height:100%; background:var(--accent); border-radius:99px; transition:width .3s;}
+  .tdrate{font-size:11.5px; color:#b0a695; letter-spacing:.5px;}
+  .trep{flex:0 0 auto; border:1px solid #e7dbc9; background:#fdf8f1; color:#8a7156;
+      border-radius:8px; padding:3px 10px; font-family:inherit; font-size:12px; cursor:pointer;
+      transition:.15s; line-height:1.6; white-space:nowrap;}
+  .trep:hover{border-color:var(--accent); color:var(--accent); background:#fbeee4;}
+  .trep.ok{border-color:#cfe0c6; color:var(--green); background:#f4f9f1;}
+  .tfoot{font-size:11.5px; color:#c0b7a6; padding:10px 2px 0; line-height:1.7;}
 
   #toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(10px);
       background:rgba(58,50,42,.92); color:#fff; font-size:13px; padding:9px 20px;
-      border-radius:10px; opacity:0; transition:.2s; pointer-events:none; z-index:99;}
+      border-radius:10px; opacity:0; transition:.2s; pointer-events:none; z-index:99; max-width:86vw;}
   #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
 
+  /* 手机：外壳注入了 button{min-height:36px} 等，这里用更高权重压回来，自成一页 */
+  @media (max-width:760px){
+    .thist{display:flex; flex-direction:column; gap:10px;}
+    .tdetail{order:-1;}
+    .tdaylist{max-height:none;}
+    .tdacts{margin-left:0; width:100%;}
+  }
   @media (max-width:520px){
     body{padding:12px 12px 50px;}
-    .card{padding:4px 14px 14px;}
-    .txt{font-size:15px;}
-    .del{opacity:1;}   /* 触屏没有 hover，常显 */
+    .tcard{padding:4px 14px 14px;}
+    .ttxt{font-size:15px;}
+    .tdel{opacity:1;}
+    .tseg button{padding:6px 14px;}
+    .tdetail{padding:14px 14px 12px;}
   }
+  html[data-wb-mobile="1"] .tseg button,html[data-wb-mobile="1"] .tmini,html[data-wb-mobile="1"] .tbtn,
+  html[data-wb-mobile="1"] .trep,html[data-wb-mobile="1"] .tchip,html[data-wb-mobile="1"] .tdel,
+  html[data-wb-mobile="1"] .tbanner .bbtn{min-height:30px !important; height:auto !important;
+      width:auto !important; font-size:13px !important;}
+  html[data-wb-mobile="1"] .tdel{min-height:0 !important; font-size:14px !important; padding:2px 7px !important;}
+  html[data-wb-mobile="1"] .tchip{font-size:13px !important; padding:5px 11px !important;}
+  html[data-wb-mobile="1"] .tday{min-height:36px !important;}
+  html[data-wb-mobile="1"] .tck{min-height:21px !important; height:21px !important; width:21px !important;}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="dline"><span id="todayLabel"></span><b id="progLabel"></b></div>
-  <div class="card">
-    <div id="list"></div>
-    <div class="addrow">
-      <input id="newText" placeholder="今天要做什么？写一条，回车添加" autocomplete="off"
-             onkeydown="if(event.key==='Enter')addTask()">
-      <button class="addbtn" onclick="addTask()">＋ 添加</button>
+<div class="twrap">
+  <div class="thead">
+    <div class="thleft"><span id="dateLabel"></span><b id="progLabel"></b></div>
+    <div class="tseg">
+      <button id="tabToday" class="on" onclick="switchView('today')">今日</button>
+      <button id="tabHist" onclick="switchView('hist')">历史</button>
+    </div>
+  </div>
+
+  <!-- 今日 -->
+  <div id="viewToday">
+    <div class="tbanner" id="banner" style="display:none">
+      <span id="bannerTxt"></span>
+      <button class="bbtn" id="bannerBtn">移到今天</button>
+    </div>
+    <div class="tcard">
+      <div id="list"></div>
+      <div class="tadd">
+        <input id="newText" placeholder="今天要做什么？写一条" autocomplete="off"
+               onkeydown="if(event.key==='Enter')addTask()">
+        <button class="taddbtn" onclick="addTask()">＋ 添加</button>
+      </div>
+      <div class="tchips" id="chips" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- 历史 -->
+  <div id="viewHist" style="display:none">
+    <div class="thist">
+      <div class="tside">
+        <div class="tjump">
+          <input type="date" id="jumpDate">
+          <button class="tmini" onclick="jumpToDate()">查看</button>
+        </div>
+        <div class="tmonth">
+          <button class="tmini" onclick="shiftMonth(-1)">‹ 上月</button>
+          <b id="monLabel"></b>
+          <button class="tmini" onclick="shiftMonth(1)">下月 ›</button>
+        </div>
+        <div class="tsum" id="hSummary"></div>
+        <div class="tdaylist" id="hList"></div>
+      </div>
+      <div class="tdetail" id="hDetail"></div>
     </div>
   </div>
 </div>
 <div id="toast"></div>
 
 <script>
-/* ===== 今日安排 · 极简版 =====
-   只做一件事：一条一条列今天的安排，勾上就是完成（灰字 + 删除线）。
-   底层数据结构不变（TODAY_PLAN / days[日期].tasks），原来「今日重点」「等待确认」的
-   数据仍原样留在 days 里，不删也不展示，将来想加回界面随时能接上。 */
+/* ===== 今日安排 · 极简版 + 历史 =====
+   一条一条列今天的安排，勾上就是完成。
+   数据结构 TODAY_PLAN = {days:{'2026-11-29':{focus,tasks:[],waiting:[],dels:[]}}}
+   —— 以前每天的记录一直都在 days 里（外壳 wbMergeToday 按日期并集合并，不会删旧日期），
+      只是旧界面只画「今天」这一格。现在把「历史」视图接上：按月份翻、按日期挑，
+      能看到当天几项、完成几项、未完成几项，还能一键重复到今天的列表。 */
+
 const K='TODAY_PLAN';
 const WD=['周日','周一','周二','周三','周四','周五','周六'];
 let store=null;
+let view='today';
+let histSel=null;                 // 历史视图当前选中的日期键
+let calY=0, calM=0;               // 历史视图当前年月
+let addedN=0;                     // 从历史里加到今天的条数（顶栏「今日 ·N」提示）
+let _dayKey='';
 
-function todayKey(d){ d=d||new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function pad(n){ return ('0'+n).slice(-2); }
+function keyOf(d){ d=d||new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function todayKey(){ return keyOf(); }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function fmtDay(k){
+  const d=new Date(k+'T12:00:00');
+  return (d.getMonth()+1)+'月'+d.getDate()+'日 '+WD[d.getDay()];
+}
+function fmtShort(k, inMonth){
+  const d=new Date(k+'T12:00:00');
+  return (inMonth ? (d.getDate()+'日') : ((d.getMonth()+1)+'月'+d.getDate()+'日'))+' '+WD[d.getDay()];
+}
 
 function dayObj(k){
   if(!store.days[k]) store.days[k]={focus:'',tasks:[],waiting:[],dels:[]};
@@ -129,7 +267,7 @@ function healDay(d){
     arr.forEach(it=>{
       if(!it||it.id===undefined){ changed=true; return; }
       if(dead[String(it.id)]){ changed=true; return; }
-      const key=String(it.text||'');
+      const key=String(it.text||'').trim();
       const si=seen[key];
       if(si!==undefined){
         changed=true;
@@ -155,6 +293,8 @@ function load(){
     if(!d||typeof d!=='object'){ delete store.days[k]; healed=true; return; }
     if(healDay(d)) healed=true;
   });
+  const t=new Date(); calY=t.getFullYear(); calM=t.getMonth();
+  _dayKey=todayKey();
   if(healed) save();
 }
 function save(){
@@ -167,52 +307,317 @@ function toast(msg){
   clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2000);
 }
 
-/* ===== 渲染 ===== */
-function render(){
+/* 统计 / 给历史用的取数 */
+function stat(k){
+  const d=store.days[k]||{};
+  const ts=Array.isArray(d.tasks)?d.tasks:[];
+  const done=ts.filter(t=>t.done).length;
+  return {total:ts.length, done:done, undone:ts.length-done, full:ts.length>0&&done===ts.length, day:d};
+}
+function datesWithTasks(){
+  return Object.keys(store.days).filter(k=>{
+    const d=store.days[k]; return d && Array.isArray(d.tasks) && d.tasks.length;
+  }).sort().reverse();
+}
+
+/* 把一条内容加到今天（重复项目 / 常用 chip / 整日搬过来都走这里）。
+   返回 'ok' | 'dup' | 'empty' */
+function addToToday(text, src){
+  const t=String(text||'').trim();
+  if(!t) return 'empty';
+  const d=cur();
+  if(d.tasks.some(x=>String(x.text||'').trim()===t)) return 'dup';
+  const o={id:uid(), text:t, cat:(src&&src.cat)||'', time:(src&&src.time)||'',
+           est:(src&&src.est)||'', done:false, created:todayKey()};
+  d.tasks.push(o); save(); renderToday();
+  if(view==='hist'){ addedN++; bumpTab(); }
+  return 'ok';
+}
+
+/* ===== 视图切换 ===== */
+function bumpTab(){
+  const b=document.getElementById('tabToday');
+  b.textContent = addedN ? ('今日 ·'+addedN) : '今日';
+  b.title = addedN ? ('刚有 '+addedN+' 项从历史加到今天') : '';
+}
+function switchView(v){
+  view=v;
+  if(v==='today') addedN=0;
+  bumpTab();
+  document.getElementById('tabToday').className = v==='today'?'on':'';
+  document.getElementById('tabHist').className  = v==='hist'?'on':'';
+  document.getElementById('viewToday').style.display = v==='today'?'block':'none';
+  document.getElementById('viewHist').style.display  = v==='hist'?'block':'none';
+  if(v==='hist') renderHist();
+  else renderToday();
+  try{ history.replaceState(null,'', v==='hist'?'#hist':location.pathname+location.search); }catch(e){}
+}
+
+/* ===== 今日 ===== */
+function renderToday(){
   const d=cur(), now=new Date();
-  document.getElementById('todayLabel').textContent=(now.getMonth()+1)+'月'+now.getDate()+'日 '+WD[now.getDay()];
+  document.getElementById('dateLabel').textContent=(now.getMonth()+1)+'月'+now.getDate()+'日 '+WD[now.getDay()];
   const total=d.tasks.length, doneN=d.tasks.filter(t=>t.done).length;
   document.getElementById('progLabel').textContent = total ? ('已完成 '+doneN+'/'+total) : '';
 
   const list=document.getElementById('list');
   list.innerHTML='';
-  if(!total){ list.innerHTML='<div class="empty">今天还没有安排，在下面写一条吧。</div>'; return; }
+  if(!total){
+    const e=document.createElement('div'); e.className='tempty';
+    e.textContent = datesWithTasks().length>1
+      ? '今天还没有安排，在下面写一条吧。以前写过的都在「历史」里，不会丢。'
+      : '今天还没有安排，在下面写一条吧。';
+    list.appendChild(e);
+  }else{
+    d.tasks.forEach(t=>list.appendChild(todayRow(d,t)));
+  }
+  renderBanner();
+  renderChips();
+}
+function todayRow(d,t){
+  const row=document.createElement('div'); row.className='titem'+(t.done?' done':'');
 
-  d.tasks.forEach(t=>{
-    const row=document.createElement('div'); row.className='item'+(t.done?' done':'');
+  const ck=document.createElement('div'); ck.className='tck'; ck.title=t.done?'取消完成':'标记完成';
+  const tick=document.createElement('span'); tick.textContent='✓'; ck.appendChild(tick);
+  ck.onclick=()=>{ t.done=!t.done; save(); renderToday(); };
 
-    const ck=document.createElement('div'); ck.className='ck'; ck.title=t.done?'取消完成':'标记完成';
-    const tick=document.createElement('span'); tick.textContent='✓'; ck.appendChild(tick);
-    ck.onclick=()=>{ t.done=!t.done; save(); render(); };
+  const tx=document.createElement('div'); tx.className='ttxt'; tx.textContent=t.text; tx.title='点击修改文字';
+  tx.onclick=()=>{ const v=prompt('修改这一条：', t.text); if(v!==null && v.trim()){ t.text=v.trim(); save(); renderToday(); } };
 
-    const tx=document.createElement('div'); tx.className='txt'; tx.textContent=t.text; tx.title='点击修改文字';
-    tx.onclick=()=>{ const v=prompt('修改这一条：', t.text); if(v!==null && v.trim()){ t.text=v.trim(); save(); render(); } };
+  const del=document.createElement('button'); del.className='tdel'; del.textContent='✕'; del.title='删除这一条';
+  del.onclick=()=>{ if(confirm('删除这一条？')){ pushDel(d,t.id); d.tasks=d.tasks.filter(x=>x.id!==t.id); save(); renderToday(); } };
 
-    const del=document.createElement('button'); del.className='del'; del.textContent='✕'; del.title='删除这一条';
-    del.onclick=()=>{ if(confirm('删除这一条？')){ pushDel(d,t.id); d.tasks=d.tasks.filter(x=>x.id!==t.id); save(); render(); } };
+  row.appendChild(ck); row.appendChild(tx); row.appendChild(del);
+  return row;
+}
 
-    row.appendChild(ck); row.appendChild(tx); row.appendChild(del);
-    list.appendChild(row);
+/* 上一个还有未完成项的日子（不是今天）——顺带告诉用户「没做完的还在」 */
+function prevUndone(){
+  const tk=todayKey(); let best=null;
+  Object.keys(store.days).forEach(k=>{
+    if(k>=tk) return;
+    const d=store.days[k]; if(!d||!Array.isArray(d.tasks)) return;
+    const un=d.tasks.filter(t=>!t.done); if(!un.length) return;
+    if(!best||k>best.k) best={k:k, items:un};
+  });
+  return best;
+}
+function renderBanner(){
+  const el=document.getElementById('banner');
+  const p=prevUndone();
+  if(!p){ el.style.display='none'; return; }
+  el.style.display='';
+  const names=p.items.slice(0,3).map(t=>String(t.text||'').trim()).filter(Boolean);
+  let txt=fmtDay(p.k)+' 还有 '+p.items.length+' 项没完成';
+  if(names.length) txt+='：'+names.join('、')+(p.items.length>3?' 等':'');
+  document.getElementById('bannerTxt').textContent=txt;
+  const btn=document.getElementById('bannerBtn');
+  btn.textContent='移到今天';
+  btn.onclick=()=>{
+    let n=0;
+    p.items.forEach(t=>{ if(addToToday(t.text,t)==='ok') n++; });
+    toast(n?('已把 '+n+' 项移到今天'):'这些今天都已经有了');
+  };
+}
+
+/* ===== 常用项目：从所有历史里自动收集，点一下直接加到今天 ===== */
+function scanFreq(){
+  const map={};
+  Object.keys(store.days).forEach(k=>{
+    const d=store.days[k]||{};
+    (Array.isArray(d.tasks)?d.tasks:[]).forEach(t=>{
+      const s=String(t&&t.text||'').trim(); if(!s) return;
+      const o=map[s]||(map[s]={text:s,count:0,last:'',src:null});
+      o.count++;
+      if(k>=o.last){ o.last=k; o.src=t; }
+    });
+  });
+  return Object.values(map).sort((a,b)=> (b.count-a.count) || (a.last<b.last?1:-1));
+}
+function renderChips(){
+  const box=document.getElementById('chips'); box.innerHTML='';
+  const have={}; cur().tasks.forEach(t=>{ have[String(t.text||'').trim()]=1; });
+  const list=scanFreq().filter(x=>!have[x.text]).slice(0,10);
+  if(!list.length){ box.style.display='none'; return; }
+  box.style.display='';
+  const lab=document.createElement('span'); lab.className='tchiplabel'; lab.textContent='常用';
+  box.appendChild(lab);
+  list.forEach(x=>{
+    const b=document.createElement('button'); b.type='button'; b.className='tchip';
+    b.textContent='＋ '+x.text;
+    b.title='用过 '+x.count+' 次 · 点一下加到今天';
+    b.onclick=()=>{
+      const r=addToToday(x.text, x.src);
+      toast(r==='ok'?('已加到今天：'+x.text):(r==='dup'?'今天已经有这一条了':'内容为空'));
+    };
+    box.appendChild(b);
   });
 }
 
 function addTask(){
   const inp=document.getElementById('newText');
   const text=inp.value.trim(); if(!text){ inp.focus(); return; }
-  cur().tasks.push({id:uid(), text:text, cat:'', time:'', est:'', done:false, created:todayKey()});
-  inp.value=''; save(); render(); inp.focus();
+  const r=addToToday(text,null);
+  if(r==='dup'){ toast('今天已经有这一条了'); inp.select(); return; }
+  inp.value=''; inp.focus();
 }
 
-/* ===== 外壳联动：数据变了 / 要求保存 ===== */
+/* ===== 历史 ===== */
+function shiftMonth(n){
+  calM+=n;
+  if(calM<0){ calM=11; calY--; }
+  if(calM>11){ calM=0; calY++; }
+  renderHist();
+}
+function jumpToDate(){
+  const v=document.getElementById('jumpDate').value;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){ toast('先选一个日期'); return; }
+  const [y,m]=v.split('-');
+  calY=parseInt(y,10); calM=parseInt(m,10)-1;
+  histSel=v; renderHist(); revealDetail();
+}
+function selectDate(k){
+  histSel=k; renderHist(); revealDetail();
+}
+function revealDetail(){
+  if(window.innerWidth>760) return;
+  const el=document.getElementById('hDetail');
+  try{ el.scrollIntoView({behavior:'smooth', block:'start'}); }catch(e){ el.scrollIntoView(); }
+}
+function renderHist(){
+  document.getElementById('monLabel').textContent=calY+'年'+(calM+1)+'月';
+  const mk=calY+'-'+pad(calM+1);
+  const all=datesWithTasks();
+  const inMonth=all.filter(k=>k.indexOf(mk)===0);
+
+  let tot=0,dn=0;
+  inMonth.forEach(k=>{ const s=stat(k); tot+=s.total; dn+=s.done; });
+  const rate=tot?Math.round(dn/tot*100):0;
+  document.getElementById('hSummary').textContent = inMonth.length
+    ? (inMonth.length+' 天有记录 · 共 '+tot+' 项 · 完成 '+dn+'（'+rate+'%）')
+    : '这个月还没有记录';
+
+  if(!histSel){
+    histSel = inMonth[0] || all[0] || todayKey();
+    const [y,m]=histSel.split('-'); calY=parseInt(y,10); calM=parseInt(m,10)-1;
+    if(histSel.slice(0,7)!==mk) return renderHist();
+  }
+
+  const box=document.getElementById('hList'); box.innerHTML='';
+  if(!inMonth.length){
+    const e=document.createElement('div'); e.className='tempty'; e.textContent='这个月没有记录。'; box.appendChild(e);
+  }
+  inMonth.forEach(k=>{
+    const s=stat(k);
+    const row=document.createElement('div'); row.className='tday'+(k===histSel?' on':'');
+    const dn_=document.createElement('span'); dn_.textContent=fmtShort(k,true); row.appendChild(dn_);
+    const f=document.createElement('span');
+    f.className='df'+(s.full?' full':(s.done===0?' zero':''));
+    f.textContent=s.done+'/'+s.total;
+    row.appendChild(f);
+    row.title=fmtDay(k)+' · 完成 '+s.done+' 项，未完成 '+s.undone+' 项';
+    row.onclick=()=>selectDate(k);
+    box.appendChild(row);
+  });
+
+  renderDetail();
+}
+function renderDetail(){
+  const el=document.getElementById('hDetail'); el.innerHTML='';
+  const k=histSel;
+  if(!k || !store.days[k] || !Array.isArray(store.days[k].tasks) || !store.days[k].tasks.length){
+    const e=document.createElement('div'); e.className='tempty';
+    e.textContent='选一天，这里会显示那天的全部安排、完成了几项、还差哪几项。';
+    el.appendChild(e);
+    return;
+  }
+  const d=store.days[k], s=stat(k);
+
+  const head=document.createElement('div'); head.className='tdhead';
+  const hl=document.createElement('div');
+  const ttl=document.createElement('div'); ttl.className='tdtitle'; ttl.textContent=fmtDay(k); hl.appendChild(ttl);
+  const meta=document.createElement('div'); meta.className='tdmeta';
+  meta.textContent='安排 '+s.total+' 项 · 完成 '+s.done+' 项 · 未完成 '+s.undone+' 项';
+  hl.appendChild(meta); head.appendChild(hl);
+
+  const acts=document.createElement('div'); acts.className='tdacts';
+  const mainBtn=document.createElement('button'); mainBtn.className='tbtn primary';
+  if(s.undone>0){ mainBtn.textContent='未完成 '+s.undone+' 项加到今天'; }
+  else { mainBtn.textContent='这天的 '+s.total+' 项加到今天'; }
+  mainBtn.onclick=()=>{
+    const srcs = s.undone>0 ? d.tasks.filter(t=>!t.done) : d.tasks.slice();
+    let n=0; srcs.forEach(t=>{ if(addToToday(t.text,t)==='ok') n++; });
+    toast(n?('已把 '+n+' 项加到今天'):'今天的列表里都已经有了');
+  };
+  acts.appendChild(mainBtn);
+  if(s.undone>0){
+    const allBtn=document.createElement('button'); allBtn.className='tbtn';
+    allBtn.textContent='全部 '+s.total+' 项加到今天';
+    allBtn.onclick=()=>{
+      let n=0; d.tasks.forEach(t=>{ if(addToToday(t.text,t)==='ok') n++; });
+      toast(n?('已把 '+n+' 项加到今天'):'今天的列表里都已经有了');
+    };
+    acts.appendChild(allBtn);
+  }
+  head.appendChild(acts);
+  el.appendChild(head);
+
+  const bar=document.createElement('div'); bar.className='tdbar';
+  const fill=document.createElement('i'); fill.style.width=(s.total?Math.round(s.done/s.total*100):0)+'%';
+  bar.appendChild(fill); el.appendChild(bar);
+  const rate=document.createElement('div'); rate.className='tdrate';
+  rate.textContent = s.full ? '这天全部完成' : ('完成度 '+Math.round(s.done/s.total*100)+'%');
+  el.appendChild(rate);
+
+  const list=document.createElement('div'); list.style.marginTop='6px';
+  d.tasks.forEach(t=>{
+    const row=document.createElement('div'); row.className='titem'+(t.done?' done':'');
+
+    const ck=document.createElement('div'); ck.className='tck';
+    ck.title=t.done?'标记为未完成（补记）':'标记为已完成（补记）';
+    const tick=document.createElement('span'); tick.textContent='✓'; ck.appendChild(tick);
+    ck.onclick=()=>{ t.done=!t.done; if(t.done){ t.doneAt=Date.now(); } else { delete t.doneAt; } save(); renderHist(); };
+
+    const tx=document.createElement('div'); tx.className='ttxt'; tx.textContent=t.text; tx.title='点击修改文字';
+    tx.onclick=()=>{ const v=prompt('修改这一条：', t.text); if(v!==null && v.trim()){ t.text=v.trim(); save(); renderHist(); } };
+
+    const rep=document.createElement('button'); rep.className='trep'; rep.textContent='↻ 重复';
+    rep.title='把这一条原样加到今天的列表';
+    rep.onclick=()=>{
+      const r=addToToday(t.text, t);
+      if(r==='ok'){ rep.textContent='✓ 已加入'; rep.className='trep ok';
+        toast('已加到今天：'+t.text);
+        setTimeout(()=>{ rep.textContent='↻ 重复'; rep.className='trep'; },1600);
+      } else if(r==='dup'){ toast('今天已经有这一条了'); }
+    };
+
+    row.appendChild(ck); row.appendChild(tx); row.appendChild(rep);
+    list.appendChild(row);
+  });
+  el.appendChild(list);
+
+  const foot=document.createElement('div'); foot.className='tfoot';
+  foot.textContent='点方框可以补记或取消完成；「重复」会把这一条原样加到今天的列表，不会改动这一天的记录。';
+  el.appendChild(foot);
+}
+
+/* ===== 外壳联动 ===== */
 window.addEventListener('message',e=>{
   const d=e.data||{};
   if(d.type==='wb-reload'){ location.reload(); }
   if(d.type==='wb-request-save'){ save(); }
 });
 
+/* 跨零点自动换到新的一天（页面一直开着也不会卡在昨天） */
+setInterval(()=>{
+  const k=todayKey();
+  if(k!==_dayKey){ _dayKey=k; if(view==='today') renderToday(); }
+},30000);
+
 /* ===== 启动 ===== */
 load();
-render();
+renderToday();
+if(location.hash==='#hist'){ switchView('hist'); }
 </script>
 </body>
 </html>
