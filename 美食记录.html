@@ -1080,25 +1080,66 @@ function imgTag(src, cls, extra){
   }
   return '<img class="'+cls+'" '+extra+' src="'+(esc(src)||'')+'">';
 }
-// 异步把页面中 data-imgref / idb:// 引用替换为 IndexedDB 里的 base64
+/* 图片独立通道（2026-11-30）
+   背景：数据里存的只是 idb:// 引用，真图在本机 IndexedDB 里。
+   一旦换设备、换浏览器、或浏览器把存储清了，引用还在、图没了 → 菜品库/打卡封面一片空白。
+   现在：本机取不到就回同源的 data/foodimg/<id>.txt（外壳逐张上传到仓库的那条通道，
+   与页面同源、不需要令牌），取到后写回本机图库，下次秒开。 */
+const IMG_CH = 'data/foodimg/';
+const __imgChDead = new Set();
+function imgFromChannel(id){
+  if(__imgChDead.has(id)) return Promise.resolve('');
+  return fetch(IMG_CH + id + '.txt', { cache:'force-cache' })
+    .then(r=> r.ok ? r.text() : Promise.reject(r.status))
+    .then(t=>{
+      const b64 = (t||'').trim();
+      if(b64.indexOf('data:image')!==0) throw new Error('bad');
+      idbPut(id, b64);          // 写回本机图库，字节不变
+      return b64;
+    })
+    .catch(()=>{ __imgChDead.add(id); return ''; });
+}
+// 异步把页面中 data-imgref / idb:// 引用替换成真正的图片（本机库 → 独立通道）
 function hydrateImgs(root){
   if(!root || !root.querySelectorAll) return;
   setTimeout(async ()=>{
-    const imgs = Array.from(root.querySelectorAll('img[data-imgref], img')).filter((img, i, arr)=>{
+    const imgs = Array.from(root.querySelectorAll('img[data-imgref], img')).filter(img=>{
       if(img.hasAttribute('data-imgref')) return true;
       return isImgRef(img.getAttribute('src')||'');
     });
-    for(const img of imgs){
+    const jobs = imgs.filter(img=>{
       const ref = img.getAttribute('data-imgref') || img.getAttribute('src') || '';
-      if(!isImgRef(ref)) continue;
-      try{
-        const b64 = await idbGet(ref.slice(6));
-        if(b64 && img.parentNode){ img.src = b64; img.removeAttribute('data-imgref'); }
-      }catch(e){ console.warn('hydrateImgs 失败', ref, e); }
+      return isImgRef(ref);
+    });
+    let cur = 0;
+    const LIMIT = 4;   // 同时拉 4 张，避免一次开几十个请求
+    async function worker(){
+      while(cur < jobs.length){
+        const img = jobs[cur++];
+        const ref = img.getAttribute('data-imgref') || img.getAttribute('src') || '';
+        let b64 = '';
+        try{ b64 = await idbGet(ref.slice(6)); }catch(e){}
+        if(!b64) b64 = await imgFromChannel(ref.slice(6));
+        if(b64 && img.parentNode){
+          img.src = b64; img.removeAttribute('data-imgref');
+        }else if(img.parentNode){
+          // 两边都没有：让 emoji 兜底露出来，别留一个空白块
+          img.style.display = 'none';
+          const sib = img.nextElementSibling;
+          if(sib && sib.classList && sib.classList.contains('remoji-fallback')) sib.style.display = 'flex';
+        }
+      }
     }
+    await Promise.all(Array.from({length:Math.min(LIMIT, jobs.length)}, worker));
   }, 0);
 }
-async function resolveImg(src){ if(isImgRef(src)) return await idbGet(src.slice(6)); return src; }
+async function resolveImg(src){
+  if(!isImgRef(src)) return src;
+  let b64 = '';
+  try{ b64 = await idbGet(src.slice(6)); }catch(e){}
+  if(!b64) b64 = await imgFromChannel(src.slice(6));
+  return b64 || '';
+}
 async function persistImages(root){ return root; } // 图片随 save() 自动转存 IDB
 async function hydrateStateImages(obj){ return obj; } // 内存中已是 base64
 // 写入 localStorage 前：图片以 base64 原样保留，随数据一起跨设备同步。
