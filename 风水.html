@@ -64,7 +64,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line
 .person{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed var(--line);}
 .person:last-child{border-bottom:0;padding-bottom:0;margin-bottom:0;}
 .prow1{display:grid;grid-template-columns:minmax(0,1.4fr) 82px 74px 32px;gap:8px;align-items:center;}
-.prow2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;}
+.prow2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.9fr);gap:8px;}
 .prow2 input{font-size:12.5px;}
 .person input,.person select,textarea,input[type=text],input[type=number],input[type=password],select{border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font-family:inherit;font-size:13px;padding:8px 11px;outline:none;width:100%;transition:.15s;}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(184,113,78,.08);}
@@ -74,7 +74,8 @@ textarea{resize:vertical;line-height:1.7;display:block;}
 @media (max-width:560px){
   .drop{min-height:190px;padding:22px 18px;}
   .prow1{grid-template-columns:minmax(0,1fr) 76px 64px 30px;gap:7px;}
-  .prow2{grid-template-columns:1fr;gap:6px;}
+  .prow2{grid-template-columns:1fr 1fr;gap:6px;}
+  .prow2 .p-bazi{grid-column:1 / -1;}
   .person input,.person select,textarea,input[type=text],input[type=number],select{padding:8px 9px;}
   .page{padding:14px 14px 22px;}
   .card{padding:14px 14px;}
@@ -90,6 +91,8 @@ textarea{resize:vertical;line-height:1.7;display:block;}
 .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);}
 .btn.primary:hover{background:#a05f3d;color:#fff;}
 .btn.primary:disabled{opacity:.55;cursor:wait;}
+.btn.primary.stop{background:var(--bad);border-color:var(--bad);box-shadow:0 4px 14px rgba(192,57,43,.22);}
+.btn.primary.stop:hover{background:#a93226;border-color:#a93226;}
 .btn.mini{padding:5px 11px;font-size:12px;border-radius:8px;}
 
 /* 操作卡 */
@@ -227,7 +230,7 @@ details.set[open] summary::before{content:"▾";}
           <div class="card-title"><span class="stepno">2</span>谁住进来<span class="req">*</span></div>
           <button class="btn mini" onclick="addPerson()">+ 加一个人</button>
         </div>
-        <div class="card-sub">同一套房，住的人不同结论可能相反。加几个人就加几行；八字和喜用神可空，填了算得更准。</div>
+        <div class="card-sub">同一套房，住的人不同结论可能相反。加几个人就加几行；八字、喜用神、大运都可空，填了算得更准。</div>
         <div id="persons">
           <div class="person">
             <div class="prow1">
@@ -237,8 +240,9 @@ details.set[open] summary::before{content:"▾";}
               <button class="btn mini" title="删掉这个人" onclick="delPerson(this)">×</button>
             </div>
             <div class="prow2">
-              <input type="text" class="p-bazi" placeholder="八字（可空，如：庚午 己卯 甲子 丙寅）">
-              <input type="text" class="p-xi" placeholder="喜用神（可空，如：木火）">
+              <input type="text" class="p-bazi" title="例：庚午 己卯 甲子 丙寅" placeholder="八字：庚午 己卯 甲子 丙寅">
+              <input type="text" class="p-xi" title="例：木火" placeholder="喜用神">
+              <input type="text" class="p-dayun" title="例：甲子 / 25-34 甲子" placeholder="大运：甲子">
             </div>
           </div>
         </div>
@@ -347,8 +351,9 @@ details.set[open] summary::before{content:"▾";}
         '<button class="btn mini" onclick="delPerson(this)">×</button>' +
       '</div>' +
       '<div class="prow2">' +
-        '<input type="text" class="p-bazi" placeholder="八字（可空，如：庚午 己卯 甲子 丙寅）">' +
-        '<input type="text" class="p-xi" placeholder="喜用神（可空，如：木火）">' +
+        '<input type="text" class="p-bazi" title="例：庚午 己卯 甲子 丙寅" placeholder="八字：庚午 己卯 甲子 丙寅">' +
+        '<input type="text" class="p-xi" title="例：木火" placeholder="喜用神">' +
+        '<input type="text" class="p-dayun" title="例：甲子 / 25-34 甲子" placeholder="大运：甲子">' +
       '</div>';
     $('persons').appendChild(d);
     if(p){
@@ -357,6 +362,7 @@ details.set[open] summary::before{content:"▾";}
       d.querySelector('.p-age').value = p.age || '';
       d.querySelector('.p-bazi').value = p.bazi || '';
       d.querySelector('.p-xi').value = p.xiyong || '';
+      d.querySelector('.p-dayun').value = p.dayun || '';
     }
     return d;
   }
@@ -438,6 +444,7 @@ details.set[open] summary::before{content:"▾";}
     '· 宅卦：按坐山配八卦（坎、艮、震、巽、离、坤、兑、乾），再分东四宅（坎震巽离）与西四宅（乾兑艮坤）。',
     '· 命卦：**优先用八字**。用户给了八字，就按年柱直接取出生年（例：年柱「庚午」→ 1990 年），并在文中说明「按年柱取」；只有年龄时才反推，且必须标「推算」。男命＝(100 − 出生年后两位) ÷ 9 取余；女命＝(出生年后两位 − 4) ÷ 9 取余。余数 1坎、2坤、3震、4巽、6乾、7兑、8艮、9离；余 5 时男作坤、女作艮。得东四命或西四命，与宅卦比对。',
     '· 喜用神：用户填了喜用神，就以他填的为准（那是他自己的判断，别去推翻），并把它落到具体做法上——喜木用东边/绿色/木质；喜火用南边/红紫/暖光；喜土用中宫或西南东北/黄褐/陶瓷；喜金用西边/白色金属；喜水用北边/黑蓝/水景。如果八字看出来的喜用和他填的不一致，点一句「按八字看更偏 X，你填的是 Y，以你为准」就够了，不要长篇辩论。没填喜用神时，可以按八字自己推一个，但要说清是推的。',
+    '· 大运：用户填了就以他填的为准（如「甲子」「25-34 甲子」）。它只干两件事：一看这步运的五行跟这套房的吉方合不合（合则这几年住得顺，相冲则容易折腾）；二看这步运里适不适合动土、往哪个方位挪。**绝对不要自己排大运**（那需要精确到时辰的出生时间），用户没填就一个字都别提。',
     '· 九星：以宅卦起伏位，按大游年歌飞布八方。四吉＝生气、天医、延年、伏位；四凶＝绝命、五鬼、六煞、祸害。必须点明大门、主卧、厨房各压在哪颗星上。',
     '· 三要：《阳宅三要》重门、主、灶。看三者是否相生、是否压在凶方、门有没有直冲。',
     '· 形势：穿堂煞（门直通阳台或后门）、门冲（门对门、门对厕）、厕占中宫、厨厕同宫、缺角、明堂逼仄、路冲与尖角相对，逐项看图上有没有。',
@@ -460,7 +467,7 @@ details.set[open] summary::before{content:"▾";}
     '四句话把底子交代清楚，全用生活语言：',
     '① 背靠哪边、朝哪边（说明依据是图上指北针、还是门的位置、还是默认上北）；',
     '② 这属于哪种宅（一句话说明这对住户意味着什么，别展开成理论）；',
-    '③ 每位入住人对应什么命（有八字就按年柱取出生年，写明「按年柱取」；只有年龄才标「推算」）；填了喜用神就一并带上。',
+    '③ 每位入住人对应什么命（有八字就按年柱取出生年，写明「按年柱取」；只有年龄才标「推算」）；填了喜用神、大运就一并带上。',
     '④ 命和宅配不配，不配的话住哪间、朝哪边能补。',
     '术语当场用括号翻译，不要在这里提任何书名。',
     '',
@@ -499,7 +506,7 @@ details.set[open] summary::before{content:"▾";}
     '结构和外部环境动不了的。每条一行，格式「问题——为什么动不了 + 平时怎么将就」。',
     '',
     '【适合谁住】',
-    '两三句：结合命卦和喜用神说这套房更衬谁、谁住进去会不顺、要特别注意什么。',
+    '两三句：结合命卦、喜用神和当前大运说这套房更衬谁、谁住进去会不顺、要特别注意什么。',
     '',
     '【依据】',
     '最多 4 行，每行一句，只写「《书名》：这本书讲的是什么意思」。',
@@ -544,8 +551,9 @@ details.set[open] summary::before{content:"▾";}
       var age = row.querySelector('.p-age').value.trim();
       var bazi = row.querySelector('.p-bazi') ? row.querySelector('.p-bazi').value.trim() : '';
       var xi = row.querySelector('.p-xi') ? row.querySelector('.p-xi').value.trim() : '';
-      if(!name && !sex && !age && !bazi && !xi) return;
-      arr.push({ name:name, sex:sex, age:age, bazi:bazi, xiyong:xi });
+      var dy = row.querySelector('.p-dayun') ? row.querySelector('.p-dayun').value.trim() : '';
+      if(!name && !sex && !age && !bazi && !xi && !dy) return;
+      arr.push({ name:name, sex:sex, age:age, bazi:bazi, xiyong:xi, dayun:dy });
     });
     return arr;
   }
@@ -554,6 +562,7 @@ details.set[open] summary::before{content:"▾";}
       var s = (p.name||'入住人') + (p.sex? '，'+p.sex : '') + (p.age? '，'+p.age+'岁' : '');
       if(p.bazi) s += '，八字：' + p.bazi;
       if(p.xiyong) s += '，自述喜用神：' + p.xiyong;
+      if(p.dayun) s += '，当前大运：' + p.dayun;
       if(!p.bazi && !p.xiyong) s += '（没给八字，命卦只能按年龄推算）';
       return s;
     });
@@ -682,26 +691,42 @@ details.set[open] summary::before{content:"▾";}
   var convo = null;   // 首次分析后建立：{ history:[...] }，追问沿用同一段对话（图只带一次）
 
   function resetChat(){
+    if(curCtrl){ stopFlag = true; try{ curCtrl.abort(); }catch(e){} }
     convo = null; asking = false;
     curHistId = null;
     $('chatCard').style.display = 'none';
     $('chatLog').innerHTML = '';
     $('askInp').value = '';
     $('askState').textContent = '';
-    $('btnAsk').disabled = false;
+    setAskState(false);
+  }
+
+  var curCtrl = null;      // 当前请求的 AbortController，用来中途停止
+  var stopFlag = false;    // 是用户主动停的，还是超时
+
+  function stopCurrent(){
+    if(!curCtrl) return false;
+    stopFlag = true;
+    try{ curCtrl.abort(); }catch(e){}
+    return true;
   }
 
   function callAI(messages, timeoutMs){
     var c = cfgVl();
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    curCtrl = ctrl;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, timeoutMs) : null;
+    var done = function(){
+      if(timer) clearTimeout(timer);
+      if(curCtrl === ctrl) curCtrl = null;
+    };
     return fetch(c.base + '/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
       body: JSON.stringify({ model: c.model, temperature: 0.4, messages: messages }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function(r){
-      if(timer) clearTimeout(timer);
+      done();
       return r.json().catch(function(){ return {}; }).then(function(j){
         if(!r.ok){
           var m = (j && j.error && j.error.message) ? j.error.message : ('HTTP ' + r.status);
@@ -715,13 +740,37 @@ details.set[open] summary::before{content:"▾";}
         return txt;
       });
     }).catch(function(e){
-      if(timer) clearTimeout(timer);
+      done();
       throw e;
     });
   }
 
+  function setGoState(running){
+    var b = $('btnGo');
+    if(!b) return;
+    if(running){
+      b.textContent = '停止分析';
+      b.className = 'btn primary stop';
+    }else{
+      b.textContent = 'AI 分析这个户型';
+      b.className = 'btn primary';
+    }
+  }
+
+  function setAskState(running){
+    var b = $('btnAsk');
+    if(!b) return;
+    if(running){
+      b.textContent = '停止';
+      b.className = 'btn primary stop';
+    }else{
+      b.textContent = '问';
+      b.className = 'btn primary';
+    }
+  }
+
   window.analyze = function(){
-    if(busy) return;
+    if(busy){ stopCurrent(); return; }   // 分析中再点一下 = 停止
     if(!fpData){ flash('先把户型图传上来', 'bad'); return; }
     var persons = collectPersons();
     if(!persons.length){ flash('至少填一位入住人（性别、年龄）', 'bad'); return; }
@@ -735,13 +784,14 @@ details.set[open] summary::before{content:"▾";}
     var userText = '请给这套房子做风水堪舆评估。\n\n入住人：\n' + persons.map(function(p,i){ return (i+1) + '. ' + p; }).join('\n');
     if(focus.length) userText += '\n\n最关心：' + focus.join('、');
     if(extra) userText += '\n\n补充信息：' + extra;
-    userText += '\n\n（附图为户型图。图上有指北针就以图为准，没有就按上北下南假设并注明。入住人给了八字就按年柱定命卦，没给才用年龄反推并标明是推算；给了喜用神就以他填的为准，并落到改法里。都没有的，明确说明命卦推不了。）';
+    userText += '\n\n（附图为户型图。图上有指北针就以图为准，没有就按上北下南假设并注明。入住人给了八字就按年柱定命卦，没给才用年龄反推并标明是推算；给了喜用神就以他填的为准，并落到改法里；给了大运就在判断里带上这步运，但不要自己排大运。都没有的，明确说明命卦推不了。）';
     userText += '\n\n（务必只按这张图分析：先复述你在图上看到的房间和各自位置，再一间一间说吉凶。图上没有的房间一个都不许提，图上位置不对的不许挪，不要把八宅的方位表抄一遍给我。）';
 
     resetChat();
     busy = true;
-    $('btnGo').disabled = true;
-    flash('正在排盘看户型，通常要半分钟到一分多钟…');
+    stopFlag = false;
+    setGoState(true);
+    flash('正在排盘看户型，通常要半分钟到一分多钟…（再点一下按钮可以停）');
 
     var t0 = Date.now();
     var tick = setInterval(function(){
@@ -756,7 +806,7 @@ details.set[open] summary::before{content:"▾";}
     callAI([{ role:'system', content: SYS }, imgMsg], 150000).then(function(txt){
       clearInterval(tick);
       busy = false;
-      $('btnGo').disabled = false;
+      setGoState(false);
       renderResult(txt);
       convo = { history: [ imgMsg, { role:'assistant', content: txt } ] };
 
@@ -795,10 +845,12 @@ details.set[open] summary::before{content:"▾";}
     }).catch(function(e){
       clearInterval(tick);
       busy = false;
-      $('btnGo').disabled = false;
-      var msg = (e && e.name === 'AbortError') ? '等太久了（150 秒），再试一次' : String(e && e.message ? e.message : e);
+      setGoState(false);
+      var aborted = (e && e.name === 'AbortError');
+      var msg = stopFlag ? '已停止分析' : (aborted ? '等太久了（150 秒），再试一次' : String(e && e.message ? e.message : e));
       if(msg.indexOf('Failed to fetch') >= 0) msg = '连不上接口——检查网络，或确认看图接口地址';
-      flash(msg, 'bad');
+      flash(msg, stopFlag ? '' : 'bad');
+      stopFlag = false;
     });
   };
 
@@ -813,7 +865,7 @@ details.set[open] summary::before{content:"▾";}
   }
 
   window.askFollow = function(q){
-    if(asking) return;
+    if(asking){ stopCurrent(); return; }   // 追问中再点一下 = 停止
     var question = (typeof q === 'string' && q) ? q : $('askInp').value.trim();
     if(!question){ $('askState').innerHTML = '<i>先写一句要问的</i>'; $('askInp').focus(); return; }
     if(!convo){ $('askState').innerHTML = '<i>先让 AI 分析一次，再接着问</i>'; return; }
@@ -821,7 +873,8 @@ details.set[open] summary::before{content:"▾";}
     if(!c.key){ $('askState').innerHTML = '<i>看图模型的密钥还没填</i>'; return; }
 
     asking = true;
-    $('btnAsk').disabled = true;
+    stopFlag = false;
+    setAskState(true);
     $('askInp').value = '';
     addMsg('me', question);
     $('askState').textContent = '正在想…';
@@ -838,7 +891,7 @@ details.set[open] summary::before{content:"▾";}
     callAI(msgs, 90000).then(function(txt){
       clearInterval(tick);
       asking = false;
-      $('btnAsk').disabled = false;
+      setAskState(false);
       $('askState').textContent = '';
       convo.history.push({ role:'user', content: question });
       convo.history.push({ role:'assistant', content: txt });
@@ -856,11 +909,13 @@ details.set[open] summary::before{content:"▾";}
     }).catch(function(e){
       clearInterval(tick);
       asking = false;
-      $('btnAsk').disabled = false;
-      var msg = (e && e.name === 'AbortError') ? '等太久了（90 秒），再问一次' : String(e && e.message ? e.message : e);
+      setAskState(false);
+      var aborted = (e && e.name === 'AbortError');
+      var msg = stopFlag ? '已停止' : (aborted ? '等太久了（90 秒），再问一次' : String(e && e.message ? e.message : e));
       if(msg.indexOf('Failed to fetch') >= 0) msg = '连不上接口——检查网络';
       $('askState').innerHTML = '<i>' + esc(msg) + '</i>';
-      $('askInp').value = question;   // 没发出去，问题还给你
+      if(!stopFlag) $('askInp').value = question;   // 没发出去，问题还给你
+      stopFlag = false;
     });
   };
 
