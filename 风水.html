@@ -61,7 +61,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);line
 .card.form{padding:13px 16px 14px;}
 .seg + .seg{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);}
 
-.person{display:grid;grid-template-columns:minmax(0,1.4fr) 82px 74px 32px;gap:8px;margin-bottom:8px;align-items:center;}
+.person{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed var(--line);}
+.person:last-child{border-bottom:0;padding-bottom:0;margin-bottom:0;}
+.prow1{display:grid;grid-template-columns:minmax(0,1.4fr) 82px 74px 32px;gap:8px;align-items:center;}
+.prow2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;}
+.prow2 input{font-size:12.5px;}
 .person input,.person select,textarea,input[type=text],input[type=number],input[type=password],select{border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font-family:inherit;font-size:13px;padding:8px 11px;outline:none;width:100%;transition:.15s;}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(184,113,78,.08);}
 textarea{resize:vertical;line-height:1.7;display:block;}
@@ -69,7 +73,8 @@ textarea{resize:vertical;line-height:1.7;display:block;}
 
 @media (max-width:560px){
   .drop{min-height:190px;padding:22px 18px;}
-  .person{grid-template-columns:minmax(0,1fr) 76px 64px 30px;gap:7px;}
+  .prow1{grid-template-columns:minmax(0,1fr) 76px 64px 30px;gap:7px;}
+  .prow2{grid-template-columns:1fr;gap:6px;}
   .person input,.person select,textarea,input[type=text],input[type=number],select{padding:8px 9px;}
   .page{padding:14px 14px 22px;}
   .card{padding:14px 14px;}
@@ -222,13 +227,19 @@ details.set[open] summary::before{content:"▾";}
           <div class="card-title"><span class="stepno">2</span>谁住进来<span class="req">*</span></div>
           <button class="btn mini" onclick="addPerson()">+ 加一个人</button>
         </div>
-        <div class="card-sub">同一套房，住的人不同，结论可能完全相反。加几个人就加几行。</div>
+        <div class="card-sub">同一套房，住的人不同结论可能相反。加几个人就加几行；八字和喜用神可空，填了算得更准。</div>
         <div id="persons">
           <div class="person">
-            <input type="text" class="p-name" placeholder="称呼（可空，如：我 / 老婆 / 儿子）">
-            <select class="p-sex"><option value="">性别</option><option>男</option><option>女</option></select>
-            <input type="number" class="p-age" placeholder="年龄" min="1" max="100">
-            <button class="btn mini" title="删掉这个人" onclick="delPerson(this)">×</button>
+            <div class="prow1">
+              <input type="text" class="p-name" placeholder="称呼（可空，如：我 / 老婆 / 儿子）">
+              <select class="p-sex"><option value="">性别</option><option>男</option><option>女</option></select>
+              <input type="number" class="p-age" placeholder="年龄" min="1" max="100">
+              <button class="btn mini" title="删掉这个人" onclick="delPerson(this)">×</button>
+            </div>
+            <div class="prow2">
+              <input type="text" class="p-bazi" placeholder="八字（可空，如：庚午 己卯 甲子 丙寅）">
+              <input type="text" class="p-xi" placeholder="喜用神（可空，如：木火）">
+            </div>
           </div>
         </div>
       </div>
@@ -329,15 +340,23 @@ details.set[open] summary::before{content:"▾";}
   function addPersonRow(p){
     var d = document.createElement('div');
     d.className = 'person';
-    d.innerHTML = '<input type="text" class="p-name" placeholder="称呼（可空）">' +
-      '<select class="p-sex"><option value="">性别</option><option>男</option><option>女</option></select>' +
-      '<input type="number" class="p-age" placeholder="年龄" min="1" max="100">' +
-      '<button class="btn mini" onclick="delPerson(this)">×</button>';
+    d.innerHTML = '<div class="prow1">' +
+        '<input type="text" class="p-name" placeholder="称呼（可空）">' +
+        '<select class="p-sex"><option value="">性别</option><option>男</option><option>女</option></select>' +
+        '<input type="number" class="p-age" placeholder="年龄" min="1" max="100">' +
+        '<button class="btn mini" onclick="delPerson(this)">×</button>' +
+      '</div>' +
+      '<div class="prow2">' +
+        '<input type="text" class="p-bazi" placeholder="八字（可空，如：庚午 己卯 甲子 丙寅）">' +
+        '<input type="text" class="p-xi" placeholder="喜用神（可空，如：木火）">' +
+      '</div>';
     $('persons').appendChild(d);
     if(p){
       d.querySelector('.p-name').value = p.name || '';
       d.querySelector('.p-sex').value = p.sex || '';
       d.querySelector('.p-age').value = p.age || '';
+      d.querySelector('.p-bazi').value = p.bazi || '';
+      d.querySelector('.p-xi').value = p.xiyong || '';
     }
     return d;
   }
@@ -345,7 +364,8 @@ details.set[open] summary::before{content:"▾";}
   window.delPerson = function(btn){
     var box = $('persons');
     if(box.querySelectorAll('.person').length <= 1){ flash('至少要留一个入住人', 'bad'); return; }
-    btn.parentNode.parentNode.removeChild(btn.parentNode);
+    var row = btn.closest ? btn.closest('.person') : btn.parentNode.parentNode.parentNode;
+    if(row && row.parentNode) row.parentNode.removeChild(row);
   };
 
   Array.prototype.forEach.call(document.querySelectorAll('#focusChips .chip'), function(c){
@@ -416,7 +436,8 @@ details.set[open] summary::before{content:"▾";}
     '【理法】',
     '· 坐向：先看图上有无指北针、门开在哪一侧、主采光面/阳台朝哪。以「背门的一侧为坐、门所朝的一侧为向」推断，写明依据。',
     '· 宅卦：按坐山配八卦（坎、艮、震、巽、离、坤、兑、乾），再分东四宅（坎震巽离）与西四宅（乾兑艮坤）。',
-    '· 命卦：按入住人年龄反推出生年。男命＝(100 − 出生年后两位) ÷ 9 取余；女命＝(出生年后两位 − 4) ÷ 9 取余。余数 1坎、2坤、3震、4巽、6乾、7兑、8艮、9离；余 5 时男作坤、女作艮。得东四命或西四命，与宅卦比对。',
+    '· 命卦：**优先用八字**。用户给了八字，就按年柱直接取出生年（例：年柱「庚午」→ 1990 年），并在文中说明「按年柱取」；只有年龄时才反推，且必须标「推算」。男命＝(100 − 出生年后两位) ÷ 9 取余；女命＝(出生年后两位 − 4) ÷ 9 取余。余数 1坎、2坤、3震、4巽、6乾、7兑、8艮、9离；余 5 时男作坤、女作艮。得东四命或西四命，与宅卦比对。',
+    '· 喜用神：用户填了喜用神，就以他填的为准（那是他自己的判断，别去推翻），并把它落到具体做法上——喜木用东边/绿色/木质；喜火用南边/红紫/暖光；喜土用中宫或西南东北/黄褐/陶瓷；喜金用西边/白色金属；喜水用北边/黑蓝/水景。如果八字看出来的喜用和他填的不一致，点一句「按八字看更偏 X，你填的是 Y，以你为准」就够了，不要长篇辩论。没填喜用神时，可以按八字自己推一个，但要说清是推的。',
     '· 九星：以宅卦起伏位，按大游年歌飞布八方。四吉＝生气、天医、延年、伏位；四凶＝绝命、五鬼、六煞、祸害。必须点明大门、主卧、厨房各压在哪颗星上。',
     '· 三要：《阳宅三要》重门、主、灶。看三者是否相生、是否压在凶方、门有没有直冲。',
     '· 形势：穿堂煞（门直通阳台或后门）、门冲（门对门、门对厕）、厕占中宫、厨厕同宫、缺角、明堂逼仄、路冲与尖角相对，逐项看图上有没有。',
@@ -439,7 +460,7 @@ details.set[open] summary::before{content:"▾";}
     '四句话把底子交代清楚，全用生活语言：',
     '① 背靠哪边、朝哪边（说明依据是图上指北针、还是门的位置、还是默认上北）；',
     '② 这属于哪种宅（一句话说明这对住户意味着什么，别展开成理论）；',
-    '③ 每位入住人对应什么命（按年龄推的出生年要标「推算」）；',
+    '③ 每位入住人对应什么命（有八字就按年柱取出生年，写明「按年柱取」；只有年龄才标「推算」）；填了喜用神就一并带上。',
     '④ 命和宅配不配，不配的话住哪间、朝哪边能补。',
     '术语当场用括号翻译，不要在这里提任何书名。',
     '',
@@ -471,13 +492,14 @@ details.set[open] summary::before{content:"▾";}
     '【怎么改】',
     '能靠装修、家具、摆件、床位朝向、颜色解决的。每条一行，格式「哪一间房的问题——具体怎么改（用什么、放哪、朝哪）」。',
     '**改法必须落在图上真实存在的房间上**。如果你想说「把北边改成卧室」，先确认图上北边真有卧室；没有就别写，那是废话。',
+    '如果入住人填了喜用神，至少有一条改法要落在他的喜用上（方位、颜色、材质），别只谈摆放。',
     '要能照着做，别写「化解一下」「注意调理」这种空话。',
     '',
     '【改不了的】',
     '结构和外部环境动不了的。每条一行，格式「问题——为什么动不了 + 平时怎么将就」。',
     '',
     '【适合谁住】',
-    '两三句：这套房更衬谁、谁住进去会不顺、要特别注意什么。',
+    '两三句：结合命卦和喜用神说这套房更衬谁、谁住进去会不顺、要特别注意什么。',
     '',
     '【依据】',
     '最多 4 行，每行一句，只写「《书名》：这本书讲的是什么意思」。',
@@ -520,14 +542,20 @@ details.set[open] summary::before{content:"▾";}
       var name = row.querySelector('.p-name').value.trim();
       var sex = row.querySelector('.p-sex').value;
       var age = row.querySelector('.p-age').value.trim();
-      if(!name && !sex && !age) return;
-      arr.push({ name:name, sex:sex, age:age });
+      var bazi = row.querySelector('.p-bazi') ? row.querySelector('.p-bazi').value.trim() : '';
+      var xi = row.querySelector('.p-xi') ? row.querySelector('.p-xi').value.trim() : '';
+      if(!name && !sex && !age && !bazi && !xi) return;
+      arr.push({ name:name, sex:sex, age:age, bazi:bazi, xiyong:xi });
     });
     return arr;
   }
   function collectPersons(){
     return collectPersonsRaw().map(function(p){
-      return (p.name||'入住人') + (p.sex? '，'+p.sex : '') + (p.age? '，'+p.age+'岁' : '');
+      var s = (p.name||'入住人') + (p.sex? '，'+p.sex : '') + (p.age? '，'+p.age+'岁' : '');
+      if(p.bazi) s += '，八字：' + p.bazi;
+      if(p.xiyong) s += '，自述喜用神：' + p.xiyong;
+      if(!p.bazi && !p.xiyong) s += '（没给八字，命卦只能按年龄推算）';
+      return s;
     });
   }
 
@@ -707,7 +735,7 @@ details.set[open] summary::before{content:"▾";}
     var userText = '请给这套房子做风水堪舆评估。\n\n入住人：\n' + persons.map(function(p,i){ return (i+1) + '. ' + p; }).join('\n');
     if(focus.length) userText += '\n\n最关心：' + focus.join('、');
     if(extra) userText += '\n\n补充信息：' + extra;
-    userText += '\n\n（附图为户型图。图上有指北针就以图为准，没有就按上北下南假设并注明。入住人年龄可以直接用来推命卦；没填年龄的，明确说明命卦推不了。）';
+    userText += '\n\n（附图为户型图。图上有指北针就以图为准，没有就按上北下南假设并注明。入住人给了八字就按年柱定命卦，没给才用年龄反推并标明是推算；给了喜用神就以他填的为准，并落到改法里。都没有的，明确说明命卦推不了。）';
     userText += '\n\n（务必只按这张图分析：先复述你在图上看到的房间和各自位置，再一间一间说吉凶。图上没有的房间一个都不许提，图上位置不对的不许挪，不要把八宅的方位表抄一遍给我。）';
 
     resetChat();
