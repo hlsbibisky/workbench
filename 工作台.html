@@ -508,6 +508,35 @@ try{
   html.wb-zoom .modhead{ display:none !important; }
   html.wb-zoom .modbody{ margin-top:0 !important; }
   html.wb-zoom .framebox{ border:0 !important; border-radius:0 !important; box-shadow:none !important; }
+
+  /* ===== 子页「最上 / 最下」悬浮按钮（外壳层渲染，2026-12-13）=====
+     为什么不在子页里做：iOS Safari 等浏览器会把 iframe 内的 position:fixed
+     当成"跟着内容走"，按钮只有在滚到页面最底时才出现，等于失效。
+     放在外壳（顶层文档）里，fixed 相对的是真实视口，滚到哪儿都常驻可点。 */
+  #wbJumpBar{
+    position:fixed; right:26px; bottom:22px; z-index:900;
+    display:none; flex-direction:column; gap:9px;
+    padding-bottom:env(safe-area-inset-bottom,0);
+  }
+  #wbJumpBar.show{ display:flex; }
+  #wbJumpBar .wbjbtn{
+    width:46px; height:46px; min-height:0; padding:0; margin:0;
+    border-radius:50%; border:1px solid var(--line);
+    background:rgba(255,253,249,.96); color:var(--ink);
+    display:grid; place-items:center; align-content:center; line-height:1.05;
+    cursor:pointer; box-shadow:0 4px 14px rgba(90,70,50,.18);
+    -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px);
+    transition:border-color .15s, color .15s, transform .15s;
+  }
+  #wbJumpBar .wbjbtn:hover{ border-color:var(--accent); color:var(--accent); transform:translateY(-2px); }
+  #wbJumpBar .wbjbtn:active{ transform:translateY(0); }
+  #wbJumpBar .arw{ font-size:17px; font-weight:700; line-height:1; }
+  #wbJumpBar .tx{ font-size:10px; letter-spacing:1px; margin-top:1px; }
+  @media (max-width:680px){
+    #wbJumpBar{ right:10px; bottom:14px; gap:7px; }
+    #wbJumpBar .wbjbtn{ width:44px; height:44px; min-height:0; flex:0 0 auto; }
+    #wbJumpBar .arw{ font-size:16px; }
+  }
 </style>
 <script src="supabase-js.min.js" onerror="wbLoadSupaFallback()"></script>
 <script>
@@ -599,7 +628,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261203c';
+const WB_THIS_VER='20261213a';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -776,7 +805,34 @@ window.addEventListener('message', e=>{
     if(MODULES[d.module]){ selectModule(d.module); selectSub(d.module, d.subId); }
   }
   else if(d.type==='wb-undo-push'){ wbUndoPush(d); }
+  /* 子页请求「最上 / 最下」悬浮球：由外壳渲染。
+     原因：iframe 内的 position:fixed 在 iOS Safari 等浏览器会跟着内容滚，
+     「最下」按钮只有拉到页面最底才出现，等于失去作用。外壳的 fixed 相对真实视口。 */
+  else if(d.type==='wb-jumpbar'){
+    wbJumpBarShow(!!d.show);
+    try{ if(e.source) e.source.postMessage({type:'wb-jumpbar-ok'},'*'); }catch(err){}
+  }
 });
+
+/* ===== 子页悬浮「最上 / 最下」按钮（外壳层，始终停在屏幕右下角） ===== */
+function wbJumpBarShow(show){
+  let el=document.getElementById('wbJumpBar');
+  if(!el){
+    if(!show) return;
+    el=document.createElement('div'); el.id='wbJumpBar';
+    el.innerHTML='<button class="wbjbtn" type="button" title="跳到最上"><span class="arw">↑</span><span class="tx">最上</span></button>'
+               +'<button class="wbjbtn" type="button" title="跳到最下"><span class="arw">↓</span><span class="tx">最下</span></button>';
+    const bs=el.querySelectorAll('.wbjbtn');
+    bs[0].onclick=function(){ wbJumpTo('top'); };
+    bs[1].onclick=function(){ wbJumpTo('end'); };
+    document.body.appendChild(el);
+  }
+  el.classList.toggle('show', !!show);
+}
+function wbJumpTo(to){
+  const f=document.querySelector('.modbody iframe');
+  if(f && f.contentWindow){ try{ f.contentWindow.postMessage({type:'wb-jump', to:to},'*'); }catch(e){} }
+}
 
 /* 底部状态统计（页脚文案为静态，见 HTML 中 .sidefoot） */
 
@@ -813,6 +869,7 @@ function selectSub(modKey, subId){
   try{ tick(); }catch(e){}
 
   bodyEl.innerHTML = '';
+  wbJumpBarShow(false);   /* 换页先收起上一页的悬浮球，新页如果需要会自己再请求 */
   if(s.type === 'iframe'){
     const box = document.createElement('div'); box.className = 'framebox';
     const bar = document.createElement('div'); bar.className = 'framebar'; bar.style.display='none'; /* framebar 已隐藏（标题由 subtab 显示，刷新按钮移至 iframe 右下角悬浮） */

@@ -679,6 +679,29 @@ function wbJumpEdge(toEnd){
 }
 document.getElementById('jumpTop').addEventListener('click',()=>wbJumpEdge(false));
 document.getElementById('jumpEnd').addEventListener('click',()=>wbJumpEdge(true));
+
+/* ===== 嵌在工作台 iframe 里时，把「最上 / 最下」交给外壳渲染 =====
+   原因：iOS Safari 等浏览器会把 iframe 内的 position:fixed 当成"跟着内容走"，
+   按钮只有在滚到页面最底时才出现——正好失去作用。外壳的按钮 fixed 相对真实视口。
+   兜底：发请求后 600ms 没收到外壳回执（旧版外壳/被缓存），就继续用本页自己的按钮。 */
+(function(){
+  const embedded = (window.parent && window.parent !== window);
+  if(!embedded) return;
+  const bar=document.querySelector('.jumpbar');
+  if(bar) bar.style.display='none';   /* 先收起本页按钮，避免和外壳按钮同时出现 */
+  let acked=false;
+  function tell(show){
+    try{ parent.postMessage({type:'wb-jumpbar', show:!!show}, '*'); }catch(e){}
+  }
+  window.addEventListener('message', function(e){
+    const d=e.data||{};
+    if(d.type==='wb-jumpbar-ok'){ acked=true; if(bar) bar.style.display='none'; }
+    else if(d.type==='wb-jump'){ wbJumpEdge(d.to==='end'); }
+  });
+  tell(true);
+  setTimeout(function(){ if(!acked && bar) bar.style.display=''; }, 600);
+  window.addEventListener('pagehide', function(){ tell(false); });
+})();
 </script>
 </body>
 </html>
