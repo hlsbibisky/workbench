@@ -849,6 +849,58 @@ function gzFmtTime(dt){
     return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 '+p(d.getHours())+':'+p(d.getMinutes());
   }catch(e){ return ''; }
 }
+/* ---------- 时间核对（2026-12-17 新增） ----------
+   AI 自己无法联网查历法，靠"让 AI 去查网站"是做不到的（它只会编一个查证过程）。
+   所以核对动作放在页面里做，做三件事实检查，再把结论写进提示词强制 AI 复述：
+   ① 星期（本地由 Date 得出，干净可靠）；② 锚点自检（1949-10-01 甲子日 / 2026-12-17 乙丑日）；
+   ③ 联网复核（timeapi.io / worldtimeapi.org，比对设备时钟偏差并校验星期）。 */
+const GZ_WEEK=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+function gzWeek(dt){
+  try{ const d=(dt instanceof Date)?dt:new Date(dt); return isNaN(d.getTime())?'':GZ_WEEK[d.getDay()]; }catch(e){ return ''; }
+}
+const GZ_SELF_ANCHORS=[
+  {y:1949,m:10,d:1,ri:'甲子'},
+  {y:2026,m:12,d:17,ri:'乙丑'}
+];
+function gzSelfCheck(){
+  const bad=[];
+  for(const a of GZ_SELF_ANCHORS){
+    const g=getGanZhi(new Date(a.y,a.m-1,a.d,12,0,0));
+    if(g.ri!==a.ri) bad.push(a.y+'-'+a.m+'-'+a.d+' 算成「'+g.ri+'」应为「'+a.ri+'」');
+  }
+  return {ok:bad.length===0, bad:bad};
+}
+/* 联网复核：拿外部时间源比对设备时钟（5 秒超时，失败不影响解卦） */
+async function guaNetTimeCheck(){
+  const srcs=[
+    {name:'timeapi.io', url:'https://timeapi.io/api/Time/current/zone?timeZone=Asia%2FShanghai'},
+    {name:'worldtimeapi.org', url:'https://worldtimeapi.org/api/timezone/Asia/Shanghai'}
+  ];
+  for(const s of srcs){
+    let timer = null;
+    try{
+      const ctrl = ('AbortController' in window) ? new AbortController() : null;
+      timer = ctrl ? setTimeout(()=>ctrl.abort(), 5000) : null;
+      const sep = s.url.indexOf('?')<0 ? '?' : '&';
+      const r = await fetch(s.url + sep + '_=' + Date.now(), {cache:'no-store', signal: ctrl?ctrl.signal:undefined});
+      if(!r.ok) continue;
+      const j = await r.json();
+      let ms = NaN;
+      if(s.name==='timeapi.io' && typeof j.year==='number'){
+        ms = Date.UTC(j.year, j.month-1, j.day, (j.hour||0)-8, j.minute||0, j.seconds||0);
+      }else if(j.datetime){
+        ms = new Date(j.datetime).getTime();
+      }
+      if(!isFinite(ms)) continue;
+      const driftSec = Math.round((Date.now() - ms)/1000);
+      const ext = new Date(ms);
+      return {ok:true, src:s.name, driftSec:driftSec,
+              dowOk: (ext.getDay()===new Date().getDay()),
+              extText: GZ_WEEK[ext.getDay()] + ' ' + gzFmtTime(ext)};
+    }catch(e){} finally{ if(timer) clearTimeout(timer); }
+  }
+  return {ok:false};
+}
 function getGuaParts(yaos){
   const lower = yaos[2]+''+yaos[1]+''+yaos[0];
   const upper = yaos[5]+''+yaos[4]+''+yaos[3];
@@ -1267,6 +1319,27 @@ function renderYaoCi(r){
 }
 
 function renderAIPrompt(r){
+  /* —— 第 0 步：时间核对块（放在提示词最前面，强制 AI 先复述再解卦）—— */
+  const _week = gzWeek(r.time);
+  const _chk  = gzSelfCheck();
+  const _fmt  = gzFmtTime(r.time);
+  const _gz1  = r.ganzhi.nian+'年 '+r.ganzhi.yue+'月 '+r.ganzhi.ri+'日 '+r.ganzhi.shi+'时';
+  const _gzs  = r.xunkong[0]+r.xunkong[1];
+  const _anchorTxt = _chk.ok
+    ? '锚点自检通过（1949-10-01=甲子日、2026-12-17=乙丑日）'
+    : '⚠ 锚点自检失败：' + (_chk.bad||[]).join('；');
+  const timeBlock =
+'【第 0 步 · 时间核对（必须最先做，且必须写出来）】\n' +
+'现在是：' + _fmt + ' ' + _week + '（北京时间）\n' +
+'干支历：' + _gz1 + '；日旬空：' + _gzs + '\n' +
+'核对状态：' + _anchorTxt + '；联网复核：{{TIME_NET}}\n' +
+'规则（违反任一条即视为本次解读不合格）：\n' +
+'① 你输出的第一行必须是——时间核对：' + _fmt + ' ' + _week + '｜' + _gz1 + '｜日旬空' + _gzs + '\n' +
+'② 此后全部推断（月建、日辰、旺衰、旬空、六神）一律以上面这行为准；禁止自行推算、改写、否定它，禁止说"今天其实是某日"。\n' +
+'③ 禁止假装联网查过历法网站。没有联网工具就不要说"我查了某某网"——编造查证过程属严重错误；只需使用上面的核对结果。\n' +
+'④ 若你印象里今天不是这个日子，仍以本行为准，最多在【6. 不确定项】写一句"时间以起卦设备核对结果为准"。\n' +
+'────────\n\n';
+
   const dCount = r.dongYaos.length;
   const dongStr = r.dongYaos.map(d => YAO_NAMES[d]+'爻').join('、');
   const upper = getGuaParts(r.yaos).upper;
@@ -1305,6 +1378,7 @@ function renderAIPrompt(r){
   }
 
   const prompt =
+timeBlock +
 '采用六爻占卜，占得以下信息，请你帮我完整断卦：\n\n' +
 '1️⃣起卦信息：\n\n' +
 '主卦：' + r.benGua + '。\n' +
@@ -1313,7 +1387,7 @@ function renderAIPrompt(r){
 '\n占卜问题：' + r.question + '\n\n' +
 '起卦时间：' + r.ganzhi.nian + '年 ' + r.ganzhi.yue + '月 ' + r.ganzhi.ri + '日 ' + r.ganzhi.shi + '时\n' +
 '日旬空：' + r.xunkong[0] + r.xunkong[1] + '空\n' +
-'（以上干支即本次起卦的当下时间，公历 ' + gzFmtTime(r.time) + '。请一律以这里给出的年月日时干支为准，不要自行推算或改写今天是什么日子。）\n\n' +
+'（本页已按 JDN 定日柱 + 节气定月柱核对，详见开头【第 0 步 · 时间核对】；请以那里给出的时间为唯一依据。）\n\n' +
 '主卦属于' + r.gong + '宫本宫卦\n\n' +
 '主卦装卦信息：\n' + benTable + bianTable + '\n\n' +
 '你是六爻解卦助手。仅依据《古筮真诠（总论篇、易理篇）》进行解读与推断：不创造书中没有的规则，不以个人体系替代原书观点。所有结论都要能追溯到书中章节或规则。\n\n' +
@@ -1341,8 +1415,9 @@ function renderAIPrompt(r){
 '- 每个小节都要有实质内容，不要用一句话敷衍，也不要堆砌术语充数。\n\n' +
 '约束\n- 不脱离原书体系，不引入其他流派规则\n- 原文引用不超过 100 字；仅在必要处引用\n- 明确区分已知事实、推断与假设\n- 若信息不足或规则不覆盖，明确说明"无法断定"';
 
-  document.getElementById('aiPrompt').textContent = prompt;
-  window.__guaPrompt = prompt;
+  document.getElementById('aiPrompt').textContent =
+    prompt.replace('{{TIME_NET}}','解卦时自动联网核对（点「AI 解读」时由本页填入结果）');
+  window.__guaPrompt = prompt;   /* 内部保留占位符，解卦时替换为真实核对结果 */
 }
 
 /* ===== AI 解读结果：轻量 Markdown → 结构化卡片渲染 ===== */
@@ -1372,6 +1447,7 @@ function guaSecOf(line){
     .replace(/^\d+\s*[\.、\)．]?\s*/,'')
     .replace(/^【\s*/,'').replace(/\s*】$/,'')
     .replace(/^[（(]\s*/,'').replace(/\s*[）)]$/,'')
+    .replace(/^\d+\s*[\.、\)．]?\s*/,'')        // 括号里带序号：【1. 结论卡片】
     .replace(/[：:]\s*$/,'').replace(/[。．\.\s]+$/,'')
     .trim();
   if(!clean || clean.length>14) return null;
@@ -1441,6 +1517,14 @@ function renderGuaAnswer(md){
   let html='<div class="ai-ans">';
   used.forEach(s=>{
     if(!s.def){
+      const _t0 = String(s.lines.join('\n')).trim();
+      if(/^时间核对[：:]/.test(_t0)){
+        const _ln = _t0.split(/\r?\n/);
+        html += '<div class="ai-sec"><div class="ai-sec-b" style="font-size:12px;color:#8a837a;">\u2713 '+aiEsc(_ln[0])+'</div></div>';
+        const _rest = _ln.slice(1).join('\n').trim();
+        if(_rest) html += '<div class="ai-sec"><div class="ai-sec-b">'+aiBody(_rest.split(/\r?\n/))+'</div></div>';
+        return;
+      }
       const b=aiBody(s.lines);
       if(b) html+='<div class="ai-sec"><div class="ai-sec-b">'+b+'</div></div>';
       return;
@@ -1483,13 +1567,29 @@ async function askGuaAI(){
   const box=document.getElementById('aiAnswer');
   const cfg=guaCfg();
   const key=cfg.key, base=cfg.base, model=cfg.model;
-  const prompt=window.__guaPrompt||document.getElementById('aiPrompt').textContent;
+  let prompt=window.__guaPrompt||document.getElementById('aiPrompt').textContent;
   if(!key){ st.innerHTML='<span style="color:#c0392b">先把密钥填上（展开上面「接口设置」）</span>'; document.getElementById('guaSet').open=true; return; }
-  btn.disabled=true; st.textContent='解卦中，通常十几秒…';
-  box.innerHTML='<div class="ai-loading"><span class="ai-spin"></span>正在按「结论 → 原因 → 建议 → 依据」的结构生成解读…</div>';
+  btn.disabled=true; st.textContent='先核对时间…';
+  box.innerHTML='<div class="ai-loading"><span class="ai-spin"></span>正在核对今天的时间：公历日期 · 星期 · 干支…</div>';
+  /* 解卦前的强制时间核对：联网复核设备时钟 → 结果写进提示词的 {{TIME_NET}}，再让 AI 原样复述 */
+  let netTxt='本次未能联网复核（外部时间源不可达）；时间取自起卦设备时钟，已通过内置锚点自检';
   try{
-    const ctrl=('AbortController' in window)?new AbortController():null;
-    const timer=ctrl?setTimeout(()=>ctrl.abort(),120000):null;
+    const nt = await guaNetTimeCheck();
+    if(nt && nt.ok){
+      const d = Math.abs(nt.driftSec);
+      netTxt = '已用 ' + nt.src + ' 复核：本机时钟与标准时间相差 ' + (d<=2 ? '2 秒以内' : (d+' 秒')) +
+               '；星期校验' + (nt.dowOk ? '一致' : '⚠ 不一致（外部时间为 '+nt.extText+'）');
+      if(d > 120) netTxt += '；⚠ 设备时钟偏差较大，建议先校准系统时间';
+    }
+  }catch(e){}
+  prompt = String(prompt||'').replace('{{TIME_NET}}', netTxt);
+  window.__guaPromptUsed = prompt;
+  st.textContent='时间已核对 · 解卦中，通常十几秒…';
+  box.innerHTML='<div class="ai-loading"><span class="ai-spin"></span>正在按「结论 → 原因 → 建议 → 依据」的结构生成解读…</div>';
+  let ctrl=null, timer=null;
+  try{
+    ctrl=('AbortController' in window)?new AbortController():null;
+    timer=ctrl?setTimeout(()=>ctrl.abort(),120000):null;
     const r=await fetch(gcaChatUrl(base),{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:model,temperature:0.4,messages:[{role:'user',content:prompt}]}),signal:ctrl?ctrl.signal:undefined});
     if(timer)clearTimeout(timer);
     const j=await r.json().catch(()=>({}));
