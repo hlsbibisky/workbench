@@ -840,6 +840,15 @@ function getGanZhi(date){
   const hGan=TIANGAN[((riIdx%10)*2+hZhiIdx)%10];
   return {nian:yGan+yZhi, yue:mGan+mZhi, ri:dGan+dZhi, shi:hGan+DIZHI[hZhiIdx], riZhi:dZhi, riIdx:riIdx};
 }
+/* 公历时间文本（给 AI 做时间锚点，避免它自行推算日期） */
+function gzFmtTime(dt){
+  try{
+    const d = (dt instanceof Date) ? dt : new Date(dt);
+    if(isNaN(d.getTime())) return '';
+    const p = n => String(n).padStart(2,'0');
+    return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 '+p(d.getHours())+':'+p(d.getMinutes());
+  }catch(e){ return ''; }
+}
 function getGuaParts(yaos){
   const lower = yaos[2]+''+yaos[1]+''+yaos[0];
   const upper = yaos[5]+''+yaos[4]+''+yaos[3];
@@ -1168,7 +1177,7 @@ function renderResult(){
 function renderTable(r){
   const upper = getGuaParts(r.yaos).upper;
   const lower = getGuaParts(r.yaos).lower;
-  const allNa = [...NAJIA[lower], ...NAJIA[upper]];
+  const allNa = [...NAJIA[lower].slice(0,3), ...NAJIA[upper].slice(3,6)];
   const riGan = r.ganzhi.ri[0];
   const shenStart = SHEN_BY_GAN[riGan];
   const shenShift = SHEN_ORDER.indexOf(shenStart);
@@ -1262,7 +1271,7 @@ function renderAIPrompt(r){
   const dongStr = r.dongYaos.map(d => YAO_NAMES[d]+'爻').join('、');
   const upper = getGuaParts(r.yaos).upper;
   const lower = getGuaParts(r.yaos).lower;
-  const allNa = [...NAJIA[lower], ...NAJIA[upper]];
+  const allNa = [...NAJIA[lower].slice(0,3), ...NAJIA[upper].slice(3,6)];
   const riGan = r.ganzhi.ri[0];
   const shenShift = SHEN_ORDER.indexOf(SHEN_BY_GAN[riGan]);
 
@@ -1277,7 +1286,7 @@ function renderAIPrompt(r){
     const isYing = i===r.shiYing.ying;
     const yaoType = (isDong && isYang) ? '老阳' : (isDong && !isYang) ? '老阴' : (isYang?'少阳':'少阴');
     const sy = isShi ? '世' : (isYing ? '应' : '');
-    benTable += '| '+YAO_LABELS[5-i]+' | '+shen+' | '+qin+' | '+na+' | '+yaoType+' | '+sy+' |\n';
+    benTable += '| '+YAO_LABELS[i]+' | '+shen+' | '+qin+' | '+na+' | '+yaoType+' | '+sy+' |\n';
   }
 
   let bianTable = '';
@@ -1291,7 +1300,7 @@ function renderAIPrompt(r){
       const qin = getLiujin(r.gong, na);
       const shen = SHEN_ORDER[(shenShift+i)%6];
       const isYang = r.bianyaos[i]===1;
-      bianTable += '| '+YAO_LABELS[5-i]+' | '+shen+' | '+qin+' | '+na+' | '+(isYang?'少阳':'少阴')+' |\n';
+      bianTable += '| '+YAO_LABELS[i]+' | '+shen+' | '+qin+' | '+na+' | '+(isYang?'少阳':'少阴')+' |\n';
     }
   }
 
@@ -1302,8 +1311,9 @@ function renderAIPrompt(r){
 '变卦：' + r.bianGua + '。\n\n' +
 (dCount > 0 ? ('此卦有' + dCount + '个爻变。\n变爻：' + dongStr + '\n') : '此卦无动爻。\n') +
 '\n占卜问题：' + r.question + '\n\n' +
-'起卦时间：' + r.ganzhi.nian + '年 ' + r.ganzhi.yue + '月 ' + r.ganzhi.ri + '日\n' +
-'日旬空：' + r.xunkong[0] + r.xunkong[1] + '空\n\n' +
+'起卦时间：' + r.ganzhi.nian + '年 ' + r.ganzhi.yue + '月 ' + r.ganzhi.ri + '日 ' + r.ganzhi.shi + '时\n' +
+'日旬空：' + r.xunkong[0] + r.xunkong[1] + '空\n' +
+'（以上干支即本次起卦的当下时间，公历 ' + gzFmtTime(r.time) + '。请一律以这里给出的年月日时干支为准，不要自行推算或改写今天是什么日子。）\n\n' +
 '主卦属于' + r.gong + '宫本宫卦\n\n' +
 '主卦装卦信息：\n' + benTable + bianTable + '\n\n' +
 '你是六爻解卦助手。仅依据《古筮真诠（总论篇、易理篇）》进行解读与推断：不创造书中没有的规则，不以个人体系替代原书观点。所有结论都要能追溯到书中章节或规则。\n\n' +
