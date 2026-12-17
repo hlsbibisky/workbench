@@ -780,30 +780,65 @@ function getShiYing(guaName, gong){
   const yingPos = (shiPos + 3) % 6;
   return {shi:shiPos, ying:yingPos};
 }
-function getXunkong(rizhi){
-  const xu = DIZHI.indexOf(rizhi);
-  const start = (xu + 2) % 12;
-  return [DIZHI[start], DIZHI[(start+1)%12]];
+/* ---------- 干支历法（2026-12-17 重写，修三处错） ----------
+   旧版问题：
+   ① 日柱锚点把 1970-01-01 当成「庚午」（实为辛巳），日柱整体偏移、全盘皆错；
+   ② 月干用负数取模未归一，子月/丑月（公历12月、1月）月干算错；
+   ③ 旬空只看日支、不看这一日在哪一旬，旬空算错（连带六神取干也不准）。
+   现改为：JDN 定日柱；寿星公式定节气，节气定年/月柱；五鼠遁定时柱；日柱 60 序定旬空。 */
+function gzJDN(y,m,d){
+  const a=Math.floor((14-m)/12), yy=y+4800-a, mm=m+12*a-3;
+  return d+Math.floor((153*mm+2)/5)+365*yy+Math.floor(yy/4)-Math.floor(yy/100)+Math.floor(yy/400)-32045;
+}
+const GZ_TERM_C=[5.4055,20.12,3.87,18.73,5.63,20.646,4.81,20.1,5.52,21.04,5.678,21.37,
+                 7.108,22.83,7.5,23.13,7.646,23.042,8.318,23.438,7.438,22.36,7.18,21.94];
+function gzTermDay(year,i){
+  const Y=year%100, L=Math.floor((Y-1)/4);
+  return Math.floor(Y*0.2422+GZ_TERM_C[i])-L;
+}
+const GZ_JIE_TERM=[2,4,6,8,10,12,14,16,18,20,22,0];      // 立春→小寒（TERM_C 下标）
+const GZ_MONTH_BRANCH=['寅','卯','辰','巳','午','未','申','酉','戌','亥','子','丑'];
+/* 第 mi 个「节」的日期：0=立春(2月)…10=大雪(12月), 11=小寒(次年1月) */
+function gzJieDate(gy, mi){
+  const mon = (mi===11) ? 1 : (mi+2);
+  const year = (mi===11) ? gy+1 : gy;
+  return new Date(year, mon-1, gzTermDay(year, GZ_JIE_TERM[mi]));
+}
+function gzMonthIdx(date){
+  let best=-1, bestT=-Infinity;
+  const y=date.getFullYear();
+  for(const gy of [y-1,y]){
+    for(let mi=0; mi<12; mi++){
+      const t=gzJieDate(gy,mi).getTime();
+      if(t<=date.getTime() && t>bestT){ bestT=t; best=mi; }
+    }
+  }
+  return best<0?0:best;
+}
+/* 旬空：按日柱在 60 甲子序里的旬推（旬首地支 +10、+11 为旬空） */
+function getXunkong(riIdx){
+  const xun=riIdx-(riIdx%10), b=xun%12;
+  return [DIZHI[(b+10)%12], DIZHI[(b+11)%12]];
 }
 function getGanZhi(date){
-  const year = date.getFullYear();
-  const h = date.getHours();
-  const yGan = TIANGAN[(year - 4) % 10];
-  const yZhi = DIZHI[(year - 4) % 12];
-  const jie = [[1,6,'丑'],[2,4,'寅'],[3,6,'卯'],[4,5,'辰'],[5,6,'巳'],[6,6,'午'],[7,7,'未'],[8,8,'申'],[9,8,'酉'],[10,8,'戌'],[11,7,'亥'],[12,7,'子']];
-  let mZhi = '子';
-  const md = (date.getMonth()+1)*100 + date.getDate();
-  for(const [jm,jd,z] of jie){ if(md >= jm*100+jd) mZhi = z; else break; }
-  const yGanIdx = TIANGAN.indexOf(yGan);
-  const yinGan = (yGanIdx*2 + 2) % 10;
-  const mGanIdx = (yinGan + (DIZHI.indexOf(mZhi) - 2)) % 10;
-  const mGan = TIANGAN[(mGanIdx+10)%10];
-  const diff = Math.floor((date.getTime() - new Date(1970,0,1).getTime()) / 86400000);
-  const dGan = TIANGAN[((6 + diff) % 10 + 10) % 10];
-  const dZhi = DIZHI[((6 + diff) % 12 + 12) % 12];
-  const hZhiIdx = Math.floor((h + 1) / 2) % 12;
-  const hGan = TIANGAN[(TIANGAN.indexOf(dGan)*2 + hZhiIdx) % 10];
-  return {nian:yGan+yZhi, yue:mGan+mZhi, ri:dGan+dZhi, shi:hGan+DIZHI[hZhiIdx], riZhi:dZhi};
+  const y=date.getFullYear(), m=date.getMonth()+1, d=date.getDate(), h=date.getHours();
+  /* 年柱：立春分界 */
+  const lichun=new Date(y, 1, gzTermDay(y,2));
+  const gzYear = date.getTime() < lichun.getTime() ? y-1 : y;
+  const yGan=TIANGAN[((gzYear-4)%10+10)%10], yZhi=DIZHI[((gzYear-4)%12+12)%12];
+  /* 月柱：节气月 + 五虎遁 */
+  const mi=gzMonthIdx(date);
+  const mZhi=GZ_MONTH_BRANCH[mi];
+  const yGanIdx=TIANGAN.indexOf(yGan);
+  const yinGan=(yGanIdx*2+2)%10;              // 寅月天干
+  const mGan=TIANGAN[(yinGan+mi)%10];
+  /* 日柱：JDN → 60 甲子序（0=甲子） */
+  const riIdx=(gzJDN(y,m,d)+49)%60;
+  const dGan=TIANGAN[riIdx%10], dZhi=DIZHI[riIdx%12];
+  /* 时柱：五鼠遁 */
+  const hZhiIdx=Math.floor((h+1)/2)%12;
+  const hGan=TIANGAN[((riIdx%10)*2+hZhiIdx)%10];
+  return {nian:yGan+yZhi, yue:mGan+mZhi, ri:dGan+dZhi, shi:hGan+DIZHI[hZhiIdx], riZhi:dZhi, riIdx:riIdx};
 }
 function getGuaParts(yaos){
   const lower = yaos[2]+''+yaos[1]+''+yaos[0];
@@ -1084,7 +1119,7 @@ function computeAndShowResult(){
   const benData = GUA64[benGuaName] || {gong:'乾', ci:{original:'',xiang:'',explain:''}, yaoco:[]};
   const bianData = GUA64[bianGuaName] || null;
   const gz = getGanZhi(new Date());
-  const xk = getXunkong(gz.riZhi);
+  const xk = getXunkong(gz.riIdx);
   const sy = getShiYing(benGuaName, benData.gong);
 
   appState.result = {
