@@ -628,7 +628,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261219a';
+const WB_THIS_VER='20261219b';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -1267,6 +1267,12 @@ async function wbApply(o){
           else if(wbIsObj(cur) && wbIsObj(v)){ finalV = wbMergeObj(cur, v, 'pull'); }
           else { finalV = cur; }
         }catch(e){ finalV = wbIsEmptyVal(cur) ? v : cur; }
+      } else if(k.indexOf('TS_POS_')===0){
+        /* 听书进度落地：按记录里的 ts 取较新的一份，别让云端旧进度把本机刚听到的位置盖回去 */
+        let lt=0, ct=0;
+        try{ lt=(JSON.parse(cur||'null')||{}).ts||0; }catch(e){}
+        try{ ct=(JSON.parse(v||'null')||{}).ts||0; }catch(e){}
+        finalV = wbIsEmptyVal(cur) ? v : ((ct > lt) ? v : cur);
       }
       if(cur!==finalV){
         try{ localStorage.setItem(k,finalV); changed=true; }
@@ -1610,6 +1616,17 @@ async function wbMergeAll(cloudObj, dir){
     }
     /* 听书（TS_*）：书目索引按 id 纯并集、不带基线（同阅读记录）——删除靠条目上的 deleted 墓碑，
        不带基线才不会把「别的设备刚加、本机还没有」的书误判成本机删除。 */
+    /* 听书进度（TS_POS_<id>：{i 读到第几句, ts 写入时间}）：两份取 ts 较新的一份，
+       避免另一台设备的旧进度把刚听到的位置盖回去（原来走通用对象合并，方向谁赢说不清） */
+    if(k.indexOf('TS_POS_')===0){
+      let lt=0, ct=0;
+      try{ lt=(JSON.parse(lv)||{}).ts||0; }catch(e){}
+      try{ ct=(JSON.parse(cv)||{}).ts||0; }catch(e){}
+      if(wbIsEmptyVal(lv)){ if(!wbIsEmptyVal(cv)) out[k]=cv; return; }
+      if(wbIsEmptyVal(cv)){ out[k]=lv; return; }
+      out[k] = (ct > lt) ? cv : lv;
+      return;
+    }
     if(k==='TS_INDEX_V1'){
       if(wbIsArr(lv)||wbIsArr(cv)){ out[k]=wbMergeArr3(wbIsEmptyVal(lv)?'[]':lv, wbIsEmptyVal(cv)?'[]':cv, null, dir); return; }
       if(!wbIsEmptyVal(lv)) out[k]=lv; else if(!wbIsEmptyVal(cv)) out[k]=cv;

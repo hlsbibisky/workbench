@@ -127,10 +127,23 @@
   .bk-tip{font-size:12px; color:var(--ink3); margin-top:9px; line-height:1.6;}
 
   .bk-listhead{
-    display:flex; align-items:baseline; gap:8px; margin:20px 20px 8px;
+    display:flex; align-items:center; gap:10px; margin:20px 20px 8px;
     font-size:13.5px; font-weight:700; color:var(--ink);
   }
-  .bk-count{font-size:12px; font-weight:400; color:var(--sub);}
+  .bk-count{font-size:12px; font-weight:400; color:var(--sub); margin-left:auto;}
+  .bk-tabs{display:flex; gap:6px;}
+  .bk-tab{
+    height:32px; padding:0 12px; border-radius:9px; border:1px solid var(--line);
+    background:var(--card); color:var(--sub); font-size:13px; font-weight:500;
+    display:flex; align-items:center; gap:5px;
+  }
+  .bk-tab i{font-style:normal; font-size:11.5px; color:var(--ink3); font-weight:400;}
+  .bk-tab.on{background:rgba(184,113,78,.1); border-color:rgba(184,113,78,.55); color:var(--accent); font-weight:700;}
+  .bk-tab.on i{color:var(--accent);}
+  .bk-fintag{
+    display:inline-block; vertical-align:2px; margin-left:6px; padding:1px 6px; border-radius:6px;
+    background:rgba(63,157,107,.12); color:#2f7d54; font-size:11px; font-weight:600; letter-spacing:0;
+  }
   #bkList{margin:0 18px;}
   .bk-item{
     display:flex; align-items:center; gap:10px; padding:13px 14px; margin-bottom:9px;
@@ -292,7 +305,13 @@
       </div>
       <div class="bk-tip">上传的电子书会先拆出章节再读。文字存在工作台自己的数据里，手机、电脑自动同步；书太大超过同步容量的只留在本机，照样能听。</div>
     </div>
-    <div class="bk-listhead"><span>我的书</span><span id="bkCount" class="bk-count"></span></div>
+    <div class="bk-listhead">
+      <div class="bk-tabs" id="bkTabs">
+        <button class="bk-tab on" data-tab="shelf">书架 <i id="bkTabShelf"></i></button>
+        <button class="bk-tab" data-tab="done">已听完 <i id="bkTabDone"></i></button>
+      </div>
+      <span id="bkCount" class="bk-count"></span>
+    </div>
     <div id="bkList"></div>
   </div>
 
@@ -388,7 +407,7 @@ var titleEl = $('bkTitle'), subEl = $('bkSub'), backBtn = $('bkBack'), tocBtn = 
 var ctlEl = $('bkCtl'), playBtn = $('bkPlay'), prevBtn = $('bkPrev'), nextBtn = $('bkNext');
 var rateSel = $('bkRate'), voiceSel = $('bkVoice'), followBtn = $('bkFollow'), progFill = $('bkProgFill');
 var newTitle = $('bkNewTitle'), newText = $('bkNewText'), startBtn = $('bkStart'), uploadBtn = $('bkUpload'), fileInput = $('bkFile');
-var listEl = $('bkList'), countEl = $('bkCount');
+var listEl = $('bkList'), countEl = $('bkCount'), tabsEl = $('bkTabs');
 var floatBtn = $('bkFloat'), popEl = $('bkPop'), popGo = $('bkPopGo'), popTxt = $('bkPopTxt');
 var tocMask = $('bkTocMask'), tocList = $('bkTocList'), tocClose = $('bkTocClose');
 var toastEl = $('bkToast');
@@ -640,10 +659,18 @@ function addBook(title, chapters, src){
   if(chars > MAX_CHARS){ toast('文字太长了（约 ' + Math.round(chars / 10000) + ' 万字），先分成几本再传吧', 3600); return null; }
   var id = newId();
   var t = (title || '').trim().slice(0, 60) || '未命名';
-  var rec = { id:id, title:t, src:src || '粘贴', chars:chars, n:countSents(chapters), nc:chapters.length, ts:Date.now() };
+  var now = Date.now();
+  var rec = { id:id, title:t, src:src || '粘贴', chars:chars, n:countSents(chapters), nc:chapters.length, ts:now, add:now };
   if(!lsSet(K_BOOK + id, JSON.stringify({ id:id, title:t, chapters:chapters }))) return null;
   var idx = loadIndex(); idx.push(rec); saveIndex(idx);
   return rec;
+}
+var shelfTab = 'shelf';   /* shelf = 在听书架；done = 已听完（历史记录） */
+function fmtDay(ts){
+  if(!ts) return '';
+  var d = new Date(ts), n = new Date();
+  var md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  return d.getFullYear() === n.getFullYear() ? md : d.getFullYear() + '年' + md;
 }
 function renderShelf(){
   var all = loadIndex();
@@ -655,26 +682,56 @@ function renderShelf(){
     }
   });
   var idx = all.filter(function(b){ return b && typeof b === 'object' && !b.deleted; });
-  idx.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
-  countEl.textContent = idx.length ? '共 ' + idx.length + ' 本' : '';
-  if(!idx.length){
-    listEl.innerHTML = '<div class="bk-empty">还没有书。<br>上面粘贴一段文字，或上传 txt / md / epub 文件，就会出现在这里。</div>';
+  /* 读完（rec.fin = 读完时间）→ 进「已听完」历史；没读完的留在书架 */
+  var done = idx.filter(function(b){ return !!b.fin; });
+  var reading = idx.filter(function(b){ return !b.fin; });
+  done.sort(function(a, b){ return (b.fin || 0) - (a.fin || 0); });            /* 最近听完的在前 */
+  reading.sort(function(a, b){ return (b.add || b.ts || 0) - (a.add || a.ts || 0); });  /* 新加的在前 */
+  $('bkTabShelf').textContent = reading.length || '';
+  $('bkTabDone').textContent = done.length || '';
+  $$('.bk-tab', tabsEl).forEach(function(btn){ btn.classList.toggle('on', btn.getAttribute('data-tab') === shelfTab); });
+  var list = (shelfTab === 'done') ? done : reading;
+  countEl.textContent = list.length ? (shelfTab === 'done' ? '按读完时间排' : '共 ' + list.length + ' 本') : '';
+  if(!list.length){
+    if(shelfTab === 'done'){
+      listEl.innerHTML = '<div class="bk-empty">还没有听完的书。<br>一本书从第一句听到最后一句，就会自动存到这里，随时翻出来重听。</div>';
+    } else if(done.length){
+      listEl.innerHTML = '<div class="bk-empty">书架上的书都听完了。<br>点上面「已听完」翻出历史记录重听。</div>';
+    } else {
+      listEl.innerHTML = '<div class="bk-empty">还没有书。<br>上面粘贴一段文字，或上传 txt / md / epub 文件，就会出现在这里。</div>';
+    }
     return;
   }
   var h = [];
-  idx.forEach(function(b){
-    var pct = 0, has = !!lsGet(K_BOOK + b.id);
-    try{
-      var p = JSON.parse(lsGet(K_POS + b.id) || 'null');
-      if(p && typeof p.i === 'number' && b.n) pct = Math.min(100, Math.round((p.i + 1) / b.n * 100));
-    }catch(e){}
-    var meta = [b.src || '粘贴', fmtChars(b.chars || 0), (b.nc > 1 ? b.nc + ' 章' : ''), (pct ? '读到 ' + pct + '%' : '')].filter(Boolean).join(' · ');
+  list.forEach(function(b){
+    var has = !!lsGet(K_BOOK + b.id), meta;
+    if(shelfTab === 'done'){
+      meta = [b.src || '粘贴', fmtChars(b.chars || 0), (b.nc > 1 ? b.nc + ' 章' : ''), '听完于 ' + fmtDay(b.fin)].filter(Boolean).join(' · ');
+    } else {
+      var pct = 0;
+      try{
+        var p = JSON.parse(lsGet(K_POS + b.id) || 'null');
+        if(p && typeof p.i === 'number' && b.n) pct = Math.min(100, Math.round((p.i + 1) / b.n * 100));
+      }catch(e){}
+      meta = [b.src || '粘贴', fmtChars(b.chars || 0), (b.nc > 1 ? b.nc + ' 章' : ''), (pct ? '读到 ' + pct + '%' : '')].filter(Boolean).join(' · ');
+    }
     h.push('<div class="bk-item' + (has ? '' : ' bk-miss') + '" data-id="' + b.id + '">'
-      + '<div class="bk-imain" data-open="' + b.id + '"><div class="bk-iname">' + esc(b.title) + (has ? '' : '<span class="bk-imiss">正文未同步</span>') + '</div><div class="bk-imeta">' + esc(meta) + '</div></div>'
+      + '<div class="bk-imain" data-open="' + b.id + '"><div class="bk-iname">' + esc(b.title)
+      + (shelfTab === 'done' ? '<span class="bk-fintag">已听完</span>' : '')
+      + (has ? '' : '<span class="bk-imiss">正文未同步</span>') + '</div>'
+      + '<div class="bk-imeta">' + esc(meta) + '</div></div>'
       + '<button class="bk-idel" data-del="' + b.id + '">删除</button></div>');
   });
   listEl.innerHTML = h.join('');
 }
+tabsEl.addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('[data-tab]') : null;
+  if(!b) return;
+  var t = b.getAttribute('data-tab');
+  if(t === shelfTab || (t !== 'shelf' && t !== 'done')) return;
+  shelfTab = t;
+  renderShelf();
+});
 var delArm = { id:'', t:0 };
 listEl.addEventListener('click', function(e){
   var t = e.target;
@@ -832,12 +889,14 @@ function openBook(id, startIdx){
   var data;
   try{ data = JSON.parse(raw); }catch(e){ toast('这本书的内容已损坏'); return; }
   if(!data || !data.chapters || !data.chapters.length){ toast('这本书没有可朗读的内容'); return; }
+  var rec0 = liveIdx().filter(function(x){ return x.id === id; })[0] || null;
   R.seq++;
   stopAudio();
   R.id = id; R.book = data; R.state = 'idle'; R.res = null; R.ci = 0; R.chunks = []; R.cur = 0;
   buildRender();
   var pos = 0;
   if(typeof startIdx === 'number') pos = startIdx;
+  else if(rec0 && rec0.fin) pos = 0;   /* 已经听完过的书：从第一句重新开始（位置存档还在，但已到末尾没意义） */
   else {
     try{
       var p = JSON.parse(lsGet(K_POS + id) || 'null');
@@ -855,9 +914,12 @@ function openBook(id, startIdx){
   window.scrollTo(0, 0);
   requestAnimationFrame(function(){
     ensureVisible(pos, true);
-    if(pos > 0 && startIdx === undefined && R.book && R.id === id){
+    if(!R.book || R.id !== id) return;
+    if(pos > 0 && startIdx === undefined){
       R.EL[pos].classList.add('bk-last');
       toast('已回到上次听到的位置 · ' + pctStr(pos), 2200);
+    } else if(rec0 && rec0.fin && startIdx === undefined){
+      toast('这本已经听完了，从头重听', 2200);
     }
   });
 }
@@ -1016,11 +1078,21 @@ function startAt(g, autoplay){
   playChunk(0, seq, autoplay !== false);
 }
 
+/* 听完：在书目索引里盖「读完时间」→ 书架自动移到「已听完」，随索引同步到别的设备 */
+function markFinished(){
+  if(!R.id) return;
+  var now = Date.now(), idx = loadIndex(), changed = false;
+  idx.forEach(function(b){
+    if(b && b.id === R.id && !b.deleted && b.fin !== now){ b.fin = now; b.ts = now; changed = true; }
+  });
+  if(changed) saveIndex(idx);
+}
 function finishBook(){
   R.state = 'idle'; R.cur = Math.max(0, R.N - 1);
   updatePlayUI();
   try{ _set.call(localStorage, K_POS + R.id, JSON.stringify({ i:R.N - 1, ts:Date.now() })); }catch(e){}
-  toast('《' + (R.book ? R.book.title : '') + '》读完了', 2600);
+  markFinished();
+  toast('《' + (R.book ? R.book.title : '') + '》读完了 · 已存进「已听完」', 3200);
 }
 
 audio.addEventListener('ended', function(){
@@ -1369,7 +1441,7 @@ renderShelf();
 requestAnimationFrame(tickNow);
 
 /* 测试钩子（不影响正常使用） */
-window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk };
+window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, finishBook:finishBook, markFinished:markFinished };
 })();
 </script>
 </body>
