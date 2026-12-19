@@ -628,7 +628,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261217c';
+const WB_THIS_VER='20261219a';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -731,6 +731,7 @@ const MODULES = {
       {id:'jiemeng', name:'周公解梦', type:'iframe', src:'周公解梦.html', status:'online', note:'写下梦 · 只引有出处的古籍 · 标出 AI 的推测 · 可以一直追问'},
       {id:'huxing', name:'户型检测', type:'iframe', src:'风水.html', status:'online', note:'上传户型图 · 八宅九星与门主灶堪舆评估 · 可继续追问'},
       {id:'media', name:'音视频总结', type:'iframe', src:'音视频总结.html', status:'online'},
+      {id:'tingshu', name:'听书', type:'iframe', src:'听书.html', status:'online', note:'粘贴或上传文字 · 神经语音朗读 · 逐句高亮 · 随口开始'},
     ]
   },
   /* 题库（2026-11-04 新增）：把散在各处的记忆/训练题库收拢到一处。
@@ -1002,7 +1003,9 @@ const WB_SKIP=['wb_cloudsync','food_cloudsync','wb_last_sync_at','wb_cloud_ver',
   'READ_VIEW','READ_SHELF_VIEW','READ_CFG_V1',
   /* AI 配置按设备走（2026-11-12）：密钥本就不上云，地址/模型若跟着上云，
      别的设备会把旧 DeepSeek 覆盖回刚设好的智谱，聊天又变成 401。 */
-  'ywApiBase','ywApiModel','ywVlBase','ywVlModel'];
+  'ywApiBase','ywApiModel','ywVlBase','ywVlModel',
+  /* 听书：音色/语速/跟随是每台设备自己的偏好；接口地址覆盖只在本机调试用 */
+  'TS_PREF_V1','TS_API_OVR'];
 /* 私密键（2026-09-25）：密钥/令牌绝不上云，也不被云端回灌。
    事故链：wbCollect 收集全部键 → 云端曾存入空的 ywApiKey（密钥未填时保存过一次）
    → 合并层对「云端空、本机有」误保留云端空值 → 拉取整键落地 → 手机刚填的 Key 几秒内被抹掉。
@@ -1196,6 +1199,36 @@ async function wbCollectExpanded(){
       if(m && typeof m==='object' && m.subtitleRaw){ delete m.subtitleRaw; o[k]=JSON.stringify(m); }
     }catch(e){}
   }
+  /* 听书正文（TS_BOOK_<id>）：和字幕同理，整本正文全塞进同步包会把主包撑爆（2MB 事故同类风险）。
+     规则：按书目索引的时间从新到旧往里装，累计不超过 TS_SYNC_MAX 字；装不下的只留本机（照样能听），
+     并在 TS_INDEX_V1 里把该书的 cloud 标成 0，另一台设备书架上会显示「正文未同步」。 */
+  try{
+    const TS_SYNC_MAX = 150000;
+    const bookKeys = Object.keys(o).filter(k=>k.indexOf('TS_BOOK_')===0);
+    if(bookKeys.length){
+      let idx = [];
+      try{ idx = JSON.parse(o['TS_INDEX_V1'] || '[]'); }catch(e){}
+      if(!Array.isArray(idx)) idx = [];
+      const tsOf = {};
+      idx.forEach(b=>{ if(b && b.id) tsOf[b.id] = b.deleted ? 0 : (b.ts || 0); });
+      bookKeys.sort((a,b)=> (tsOf[b.slice(8)]||0) - (tsOf[a.slice(8)]||0));
+      const kept = {}; let used = 0;
+      bookKeys.forEach(k=>{
+        const id = k.slice(8);
+        const len = (o[k] || '').length;
+        if(Object.prototype.hasOwnProperty.call(tsOf, id) && tsOf[id] === 0){ delete o[k]; return; }  /* 已删的 */
+        if(len > TS_SYNC_MAX || used + len > TS_SYNC_MAX){ delete o[k]; return; }
+        used += len; kept[id] = 1;
+      });
+      let changed = false;
+      idx.forEach(b=>{
+        if(!b || !b.id || b.deleted) return;
+        const flag = kept[b.id] ? 1 : 0;
+        if(b.cloud !== flag){ b.cloud = flag; changed = true; }
+      });
+      if(changed) o['TS_INDEX_V1'] = JSON.stringify(idx);
+    }
+  }catch(e){}
   return o;
 }
 function wbCollect(){ return wbCollectExpanded(); }
@@ -1573,6 +1606,18 @@ async function wbMergeAll(cloudObj, dir){
       if(wbIsArr(lv)||wbIsArr(cv)){ out[k]=wbMergeArr3(wbIsEmptyVal(lv)?'[]':lv, wbIsEmptyVal(cv)?'[]':cv, null, dir); return; }
       if(wbIsEmptyVal(lv)&&!wbIsEmptyVal(cv)) return;
       if(!wbIsEmptyVal(lv)) out[k]=lv;
+      return;
+    }
+    /* 听书（TS_*）：书目索引按 id 纯并集、不带基线（同阅读记录）——删除靠条目上的 deleted 墓碑，
+       不带基线才不会把「别的设备刚加、本机还没有」的书误判成本机删除。 */
+    if(k==='TS_INDEX_V1'){
+      if(wbIsArr(lv)||wbIsArr(cv)){ out[k]=wbMergeArr3(wbIsEmptyVal(lv)?'[]':lv, wbIsEmptyVal(cv)?'[]':cv, null, dir); return; }
+      if(!wbIsEmptyVal(lv)) out[k]=lv; else if(!wbIsEmptyVal(cv)) out[k]=cv;
+      return;
+    }
+    /* 听书正文：同一本书内容不会改，整份取有的一方（不做对象合并，避免 chapters 被拆坏） */
+    if(k.indexOf('TS_BOOK_')===0){
+      if(!wbIsEmptyVal(lv)) out[k]=lv; else if(!wbIsEmptyVal(cv)) out[k]=cv;
       return;
     }
     if(wbIsArr(lv)||wbIsArr(cv)){ out[k]=wbMergeArr3(lv,cv,bv,dir); return; }   /* 数组：三向合并（按方向定优先级） */

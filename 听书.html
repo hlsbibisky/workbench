@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>听书</title>
+<style>
+  :root{
+    --bg:#f7f4ee; --paper:#fbf8f1; --card:#fffdf9; --ink:#332d27; --sub:#8a837a; --ink3:#a79c8e;
+    --line:#ece5da; --accent:#b8714e; --accent-d:#9d5c3c; --mark:#f0e3d6;
+    --hl:#f3e0c7; --hl2:#e2ab78; --warn:#c0392b; --ok:#3f9d6b;
+    --radius:14px; --shadow:0 1px 3px rgba(58,54,49,.06), 0 10px 30px rgba(58,54,49,.05);
+    --font:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--font);
+    line-height:1.55; -webkit-font-smoothing:antialiased; font-size:14px;
+    -webkit-text-size-adjust:100%;
+  }
+  ::selection{background:var(--mark);}
+  button{font-family:inherit;cursor:pointer;}
+  .bk-hide{display:none !important;}
+
+  /* ===== 顶部吸顶区 ===== */
+  .bk-stick{
+    position:sticky; top:0; z-index:40;
+    background:rgba(247,244,238,.97);
+    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+    border-bottom:1px solid var(--line);
+  }
+  .bk-top{
+    display:flex; align-items:center; gap:10px;
+    padding:10px 18px 8px;
+  }
+  .bk-ibtn{
+    width:34px; height:34px; flex:0 0 auto; border-radius:10px;
+    border:1px solid var(--line); background:var(--card); color:var(--sub);
+    display:grid; place-items:center; font-size:17px; line-height:1;
+  }
+  .bk-ibtn:hover{border-color:var(--accent); color:var(--accent);}
+  .bk-headings{flex:1; min-width:0;}
+  .bk-title{
+    font-size:16px; font-weight:700; letter-spacing:.02em; color:var(--ink);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .bk-sub{
+    font-size:12px; color:var(--sub); margin-top:1px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .bk-tocbtn{
+    flex:0 0 auto; height:32px; padding:0 12px; border-radius:10px;
+    border:1px solid var(--line); background:var(--card); color:var(--ink);
+    font-size:12.5px; display:flex; align-items:center; gap:4px;
+  }
+  .bk-tocbtn:hover{border-color:var(--accent); color:var(--accent);}
+
+  /* 控制条 */
+  .bk-ctl{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    padding:2px 18px 9px;
+  }
+  .bk-grp{display:flex; align-items:center; gap:8px;}
+  .bk-g-end{margin-left:auto;}
+  .bk-ib{
+    width:36px; height:36px; border-radius:50%; border:1px solid var(--line);
+    background:var(--card); color:var(--ink); display:grid; place-items:center;
+    padding:0;
+  }
+  .bk-ib:hover{border-color:var(--accent); color:var(--accent);}
+  .bk-ib svg{width:17px; height:17px;}
+  .bk-play{
+    width:44px; height:44px; border-radius:50%; border:none; padding:0;
+    background:var(--accent); color:#fff; display:grid; place-items:center;
+    box-shadow:0 4px 12px rgba(184,113,78,.32); transition:background .15s;
+  }
+  .bk-play:hover{background:var(--accent-d);}
+  .bk-play svg{width:20px; height:20px;}
+  .bk-play .bk-i-pause{display:none;}
+  .bk-play.bk-playing .bk-i-play{display:none;}
+  .bk-play.bk-playing .bk-i-pause{display:block;}
+  .bk-lab{display:flex; align-items:center; gap:5px; font-size:12.5px; color:var(--sub); white-space:nowrap;}
+  .bk-sel{
+    height:32px; border-radius:9px; border:1px solid var(--line); background:var(--card);
+    color:var(--ink); font-size:12.5px; padding:0 6px; max-width:168px;
+  }
+  .bk-tgl{
+    height:32px; padding:0 12px; border-radius:9px; border:1px solid var(--line);
+    background:var(--card); color:var(--sub); font-size:12.5px; white-space:nowrap;
+  }
+  .bk-tgl.on{background:rgba(184,113,78,.1); border-color:rgba(184,113,78,.55); color:var(--accent); font-weight:600;}
+  .bk-prog{height:3px; background:transparent;}
+  .bk-prog i{display:block; height:100%; width:0; background:var(--accent); border-radius:0 2px 2px 0; transition:width .3s;}
+
+  .bk-wrap{padding:0 0 80px;}
+
+  /* ===== 书架 ===== */
+  .bk-new{
+    margin:16px 18px 0; padding:16px 16px 14px; background:var(--card);
+    border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow);
+  }
+  .bk-newhead{font-size:13.5px; font-weight:700; color:var(--ink); margin-bottom:10px; letter-spacing:.03em;}
+  .bk-input{
+    width:100%; height:40px; border-radius:10px; border:1px solid var(--line);
+    background:var(--paper); padding:0 12px; font-size:14px; color:var(--ink); outline:none; font-family:inherit;
+  }
+  .bk-input:focus,.bk-ta:focus{border-color:var(--accent);}
+  .bk-ta{
+    width:100%; min-height:128px; margin-top:9px; border-radius:10px; border:1px solid var(--line);
+    background:var(--paper); padding:10px 12px; font-size:14px; color:var(--ink); outline:none;
+    resize:vertical; line-height:1.7; font-family:inherit;
+  }
+  .bk-newrow{display:flex; align-items:center; gap:9px; margin-top:11px; flex-wrap:wrap;}
+  .bk-primary{
+    height:40px; padding:0 20px; border-radius:10px; border:none; background:var(--accent);
+    color:#fff; font-size:14px; font-weight:600; box-shadow:0 3px 10px rgba(184,113,78,.25);
+  }
+  .bk-primary:hover{background:var(--accent-d);}
+  .bk-ghost{
+    height:40px; padding:0 16px; border-radius:10px; border:1px solid var(--line);
+    background:var(--card); color:var(--ink); font-size:13.5px;
+  }
+  .bk-ghost:hover{border-color:var(--accent); color:var(--accent);}
+  .bk-hint{font-size:12px; color:var(--ink3);}
+  .bk-tip{font-size:12px; color:var(--ink3); margin-top:9px; line-height:1.6;}
+
+  .bk-listhead{
+    display:flex; align-items:baseline; gap:8px; margin:20px 20px 8px;
+    font-size:13.5px; font-weight:700; color:var(--ink);
+  }
+  .bk-count{font-size:12px; font-weight:400; color:var(--sub);}
+  #bkList{margin:0 18px;}
+  .bk-item{
+    display:flex; align-items:center; gap:10px; padding:13px 14px; margin-bottom:9px;
+    background:var(--card); border:1px solid var(--line); border-radius:12px;
+  }
+  .bk-imain{flex:1; min-width:0; cursor:pointer;}
+  .bk-iname{font-size:15px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .bk-imeta{font-size:12px; color:var(--sub); margin-top:3px;}
+  .bk-idel{
+    flex:0 0 auto; height:30px; padding:0 10px; border-radius:8px; border:1px solid var(--line);
+    background:transparent; color:var(--ink3); font-size:12px;
+  }
+  .bk-idel:hover{color:var(--warn); border-color:#e8c3bd;}
+  .bk-idel.bk-arm{color:#fff; background:var(--warn); border-color:var(--warn);}
+  .bk-imiss{display:inline-block; vertical-align:2px; margin-left:6px; padding:1px 6px; border-radius:6px; background:rgba(184,113,78,.12); color:var(--accent-d); font-size:11px; font-weight:500; letter-spacing:0;}
+  .bk-item.bk-miss .bk-iname{color:#8d8071;}
+  .bk-empty{
+    padding:26px 16px; text-align:center; color:var(--ink3); font-size:13px;
+    border:1px dashed var(--line); border-radius:12px; line-height:1.8;
+  }
+
+  /* ===== 正文阅读 ===== */
+  .bk-body{
+    padding:22px clamp(16px, 7vw, 150px) 30px;
+    font-family:var(--serif); font-size:19px; line-height:2.05; color:#2b2520;
+  }
+  .bk-ch{margin:34px 0 18px; text-align:center; font-size:21px; font-weight:700; letter-spacing:.06em; color:var(--ink);}
+  .bk-chap:first-child .bk-ch{margin-top:6px;}
+  .bk-p{margin:0 0 14px; text-align:justify; text-justify:inter-ideograph;}
+  .bk-s{
+    cursor:pointer; border-radius:3px; padding:1px 0;
+    -webkit-box-decoration-break:clone; box-decoration-break:clone;
+    transition:background-color .2s, color .2s, box-shadow .2s;
+  }
+  .bk-s.bk-done{color:#b8ad9e;}
+  .bk-s.bk-on{color:#1c1611; background:var(--hl); box-shadow:0 0 0 3px var(--hl);}
+  .bk-s.bk-last{box-shadow:inset 0 -2px 0 rgba(184,113,78,.45);}
+  .bk-w{background:var(--hl2); box-shadow:0 0 0 2px var(--hl2); border-radius:2px; color:#241a12;}
+  .bk-end{text-align:center; color:var(--ink3); font-size:13px; letter-spacing:.2em; padding:8px 0 30px;}
+
+  /* 浮动：回到朗读位置 */
+  .bk-float{
+    position:fixed; right:16px; bottom:18px; z-index:50;
+    height:40px; padding:0 15px; border-radius:20px; border:1px solid rgba(184,113,78,.45);
+    background:#fffaf3; color:var(--accent); font-size:13px; font-weight:600;
+    box-shadow:0 4px 16px rgba(90,60,40,.16);
+  }
+  /* 句子弹出框 */
+  .bk-pop{
+    position:fixed; z-index:70; display:flex; flex-direction:column; gap:5px;
+    padding:7px 8px; background:#fffdf8; border:1px solid rgba(184,113,78,.4);
+    border-radius:12px; box-shadow:0 8px 26px rgba(70,45,25,.22); max-width:min(300px, calc(100vw - 16px));
+  }
+  .bk-popgo{
+    height:36px; padding:0 14px; border-radius:9px; border:none; background:var(--accent);
+    color:#fff; font-size:13.5px; font-weight:600; white-space:nowrap;
+  }
+  .bk-popgo:hover{background:var(--accent-d);}
+  .bk-poptxt{font-size:11.5px; color:var(--sub); padding:0 3px; line-height:1.45; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+
+  /* 目录弹层 */
+  .bk-mask{
+    position:fixed; inset:0; z-index:80; background:rgba(40,30,20,.36);
+    display:flex; align-items:center; justify-content:center; padding:16px;
+  }
+  .bk-tocbox{
+    width:min(420px, 100%); max-height:calc(100dvh - 40px); background:var(--card);
+    border-radius:16px; display:flex; flex-direction:column; overflow:hidden;
+    box-shadow:0 18px 50px rgba(40,25,15,.28);
+  }
+  .bk-tochead{
+    flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:14px 16px 10px; font-size:15px; font-weight:700; border-bottom:1px solid var(--line);
+  }
+  .bk-x{
+    width:32px; height:32px; border-radius:9px; border:1px solid var(--line);
+    background:var(--card); color:var(--sub); font-size:13px;
+  }
+  .bk-toclist{flex:1; min-height:0; overflow-y:auto; padding:6px 8px 10px;}
+  .bk-tocitem{
+    display:block; width:100%; text-align:left; padding:11px 12px; border-radius:9px; border:none;
+    background:transparent; color:var(--ink); font-size:14px; line-height:1.45;
+  }
+  .bk-tocitem:hover{background:rgba(184,113,78,.08);}
+  .bk-tocitem.bk-cur{background:rgba(184,113,78,.13); color:var(--accent-d); font-weight:700;}
+  .bk-tocnum{color:var(--ink3); font-size:12px; margin-right:6px;}
+
+  .bk-toast{
+    position:fixed; left:50%; bottom:24px; transform:translate(-50%, 16px); z-index:95;
+    max-width:calc(100vw - 32px); padding:10px 16px; border-radius:12px;
+    background:#fffaf2; border:1px solid rgba(184,113,78,.45); color:#5d4635;
+    font-size:13px; line-height:1.5; box-shadow:0 6px 24px rgba(70,45,25,.2);
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; text-align:center;
+  }
+  .bk-toast.bk-show{opacity:1; transform:translate(-50%, 0);}
+
+  @media (max-width: 640px){
+    .bk-top{padding:9px 12px 6px;}
+    .bk-ctl{padding:1px 12px 8px; gap:8px; row-gap:7px;}
+    .bk-g-opts{order:3; width:100%; justify-content:space-between;}
+    .bk-g-opts .bk-lab{flex:1; min-width:0;}
+    .bk-g-opts .bk-sel{flex:1; min-width:0; max-width:none;}
+    .bk-g-end{margin-left:auto;}
+    .bk-ib{width:40px; height:40px;}
+    .bk-play{width:46px; height:46px;}
+    .bk-new{margin:12px 12px 0; padding:13px 12px 12px;}
+    #bkList{margin:0 12px;}
+    .bk-listhead{margin:16px 14px 8px;}
+    .bk-body{padding:16px 16px 26px; font-size:18px; line-height:1.98;}
+    .bk-ch{font-size:19px; margin:26px 0 14px;}
+    .bk-float{right:12px; bottom:14px;}
+    .bk-mask{align-items:flex-end; padding:0;}
+    .bk-tocbox{width:100%; max-height:76dvh; border-radius:16px 16px 0 0;}
+  }
+</style>
+</head>
+<body>
+<div class="bk-app">
+  <div class="bk-stick" id="bkStick">
+    <div class="bk-top">
+      <button id="bkBack" class="bk-ibtn bk-hide" title="返回书架">‹</button>
+      <div class="bk-headings">
+        <div class="bk-title" id="bkTitle">听书</div>
+        <div class="bk-sub" id="bkSub">粘贴或上传文字，用神经语音读给你听</div>
+      </div>
+      <button id="bkTocBtn" class="bk-tocbtn bk-hide" title="目录">☰ 目录</button>
+    </div>
+    <div class="bk-ctl bk-hide" id="bkCtl">
+      <div class="bk-grp bk-g-trans">
+        <button class="bk-ib" id="bkPrev" title="上一句（←）"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2.2v14H6zM19 5.6v12.8c0 .5-.6.8-1 .5l-8.2-6.4a.6.6 0 0 1 0-.9L18 5.1c.4-.3 1 0 1 .5z"/></svg></button>
+        <button class="bk-play" id="bkPlay" title="播放 / 暂停（空格）">
+          <svg class="bk-i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.3v13.4c0 .8.9 1.3 1.6.8l10-6.7c.6-.4.6-1.2 0-1.6l-10-6.7C8.9 4 8 4.5 8 5.3z"/></svg>
+          <svg class="bk-i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1"/><rect x="13.8" y="5" width="4.2" height="14" rx="1"/></svg>
+        </button>
+        <button class="bk-ib" id="bkNext" title="下一句（→）"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.8 5H18v14h-2.2zM5 5.6v12.8c0 .5.6.8 1 .5l8.2-6.4a.6.6 0 0 0 0-.9L6 5.1c-.4-.3-1 0-1 .5z"/></svg></button>
+      </div>
+      <div class="bk-grp bk-g-opts">
+        <label class="bk-lab">语速 <select id="bkRate" class="bk-sel" title="朗读语速"></select></label>
+        <label class="bk-lab">声音 <select id="bkVoice" class="bk-sel" title="选择朗读声音"></select></label>
+      </div>
+      <div class="bk-grp bk-g-end">
+        <button id="bkFollow" class="bk-tgl on" title="朗读时页面自动跟着滚">跟随滚动</button>
+      </div>
+    </div>
+    <div class="bk-prog"><i id="bkProgFill"></i></div>
+  </div>
+
+  <!-- 书架 -->
+  <div id="bkShelf" class="bk-wrap">
+    <div class="bk-new">
+      <div class="bk-newhead">添加文字</div>
+      <input id="bkNewTitle" class="bk-input" placeholder="标题（可不填）" autocomplete="off">
+      <textarea id="bkNewText" class="bk-ta" placeholder="把文章、一段话或整本书的文字粘贴到这里…"></textarea>
+      <div class="bk-newrow">
+        <button id="bkStart" class="bk-primary">保存并开始听</button>
+        <button id="bkUpload" class="bk-ghost">上传文件</button>
+        <input id="bkFile" type="file" accept=".txt,.md,.markdown,.epub,text/plain,text/markdown,application/epub+zip" hidden>
+        <span class="bk-hint">TXT / Markdown / EPUB</span>
+      </div>
+      <div class="bk-tip">上传的电子书会先拆出章节再读。文字存在工作台自己的数据里，手机、电脑自动同步；书太大超过同步容量的只留在本机，照样能听。</div>
+    </div>
+    <div class="bk-listhead"><span>我的书</span><span id="bkCount" class="bk-count"></span></div>
+    <div id="bkList"></div>
+  </div>
+
+  <!-- 阅读 -->
+  <div id="bkRead" class="bk-wrap bk-hide">
+    <div id="bkBody" class="bk-body"></div>
+    <div class="bk-end">— 全书完 —</div>
+  </div>
+
+  <button id="bkFloat" class="bk-float bk-hide">↩ 回到朗读位置</button>
+
+  <div id="bkPop" class="bk-pop bk-hide">
+    <button id="bkPopGo" class="bk-popgo">▶ 从这里开始朗读</button>
+    <div id="bkPopTxt" class="bk-poptxt"></div>
+  </div>
+
+  <div id="bkTocMask" class="bk-mask bk-hide">
+    <div class="bk-tocbox">
+      <div class="bk-tochead"><span>目录</span><button id="bkTocClose" class="bk-x" title="关闭">✕</button></div>
+      <div id="bkTocList" class="bk-toclist"></div>
+    </div>
+  </div>
+
+  <div id="bkToast" class="bk-toast"></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= 基础 ================= */
+var API_RAW = 'https://ting-tts-api.app.workbuddy.host';
+var API = (function(){
+  try{
+    var q = new URLSearchParams(location.search);
+    var o = q.get('api') || localStorage.getItem('TS_API_OVR') || '';
+    return String(o || API_RAW).replace(/\/+$/, '');
+  }catch(e){ return API_RAW; }
+})();
+var SHARE = 'GHU6CZSJPP';
+var VOICES = [
+  {id:'yunxi',    label:'云希 · 男声 · 阳光'},
+  {id:'xiaoxiao', label:'晓晓 · 女声 · 温暖'},
+  {id:'yunyang',  label:'云扬 · 男声 · 播报'},
+  {id:'xiaoyi',   label:'晓伊 · 女声 · 活泼'}
+];
+var RATES = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.5, 1.75, 2.0];
+var K_INDEX = 'TS_INDEX_V1', K_PREF = 'TS_PREF_V1', K_BOOK = 'TS_BOOK_', K_POS = 'TS_POS_';
+var MAX_CHARS = 600000;
+var SHELF_TITLE = '听书', SHELF_SUB = '粘贴或上传文字，用神经语音读给你听';
+
+function $(id){ return document.getElementById(id); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function stripTags(s){ return String(s || '').replace(/<[^>]*>/g, ''); }
+
+/* 存储：直接用原生 setItem，写好再通知外壳同步 */
+var _set = Storage.prototype.setItem, _rm = Storage.prototype.removeItem;
+function notifyParent(){
+  try{ if(window.parent !== window) window.parent.postMessage({type:'wb-data-changed'}, '*'); }catch(e){}
+}
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k, v, silent){
+  try{ _set.call(localStorage, k, v); }
+  catch(e){ toast('本机存储空间不够了，先删掉几本旧书再试', 3200); return false; }
+  if(!silent) notifyParent();
+  return true;
+}
+function lsDel(k){
+  try{ _rm.call(localStorage, k); }catch(e){}
+  notifyParent();
+}
+
+/* 设备本地偏好（音色 / 语速 / 跟随） */
+var PREF = { voice:'yunxi', rate:1.1, follow:true };
+(function(){
+  try{
+    var p = JSON.parse(lsGet(K_PREF) || '{}');
+    if(p && typeof p === 'object'){
+      if(p.voice && VOICES.some(function(v){ return v.id === p.voice; })) PREF.voice = p.voice;
+      if(typeof p.rate === 'number' && p.rate >= 0.8 && p.rate <= 2.0) PREF.rate = p.rate;
+      if(typeof p.follow === 'boolean') PREF.follow = p.follow;
+    }
+  }catch(e){}
+})();
+function savePref(){ lsSet(K_PREF, JSON.stringify(PREF), true); }
+
+/* ================= DOM ================= */
+var shopEl = $('bkShelf'), readEl = $('bkRead'), bodyEl = $('bkBody');
+var titleEl = $('bkTitle'), subEl = $('bkSub'), backBtn = $('bkBack'), tocBtn = $('bkTocBtn');
+var ctlEl = $('bkCtl'), playBtn = $('bkPlay'), prevBtn = $('bkPrev'), nextBtn = $('bkNext');
+var rateSel = $('bkRate'), voiceSel = $('bkVoice'), followBtn = $('bkFollow'), progFill = $('bkProgFill');
+var newTitle = $('bkNewTitle'), newText = $('bkNewText'), startBtn = $('bkStart'), uploadBtn = $('bkUpload'), fileInput = $('bkFile');
+var listEl = $('bkList'), countEl = $('bkCount');
+var floatBtn = $('bkFloat'), popEl = $('bkPop'), popGo = $('bkPopGo'), popTxt = $('bkPopTxt');
+var tocMask = $('bkTocMask'), tocList = $('bkTocList'), tocClose = $('bkTocClose');
+var toastEl = $('bkToast');
+
+var toastTimer = 0;
+function toast(msg, ms){
+  toastEl.textContent = msg;
+  toastEl.classList.add('bk-show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('bk-show'); }, ms || 2200);
+}
+
+/* ================= 文本解析 ================= */
+var ENDERS = '。！？!?…';
+var CLOSERS = '”’」』）)】》"\u201d\u2019';
+function splitSents(text){
+  var out = [], buf = '', i = 0, n = text.length;
+  while(i < n){
+    var ch = text.charAt(i); buf += ch; i++;
+    if(ENDERS.indexOf(ch) >= 0){
+      while(i < n && (ENDERS.indexOf(text.charAt(i)) >= 0 || CLOSERS.indexOf(text.charAt(i)) >= 0)){ buf += text.charAt(i); i++; }
+      var t = buf.trim(); if(t) out.push(t); buf = '';
+    }
+  }
+  var r = buf.trim(); if(r) out.push(r);
+  return out;
+}
+var CHAP_RE = /^(第\s*[0-9一二三四五六七八九十百千零〇两]{1,9}\s*[章回节卷篇部集幕])([\s:：·\-—].{0,28})?$/;
+var CHAP_RE2 = /^(序章|序言|自序|前言|引言|楔子|引子|尾声|后记|终章|番外[^\n]{0,20}|Chapter\s+\d+[^\n]{0,36})$/i;
+function isChapLine(s){ return s.length <= 42 && (CHAP_RE.test(s) || CHAP_RE2.test(s)); }
+
+function parsePlain(raw){
+  raw = String(raw || '').replace(/\r\n?/g, '\n').replace(/\uFEFF/g, '').replace(/\t/g, '  ');
+  var lines = raw.split('\n');
+  var chaps = [], cur = null, pre = { t:'', ps:[] };
+  var buf = [];
+  function target(){ return cur || pre; }
+  function flushPara(){
+    if(!buf.length) return;
+    var s = buf.join('').replace(/\s+/g, ' ').trim();
+    buf = [];
+    if(s) target().ps.push(s);
+  }
+  for(var i = 0; i < lines.length; i++){
+    var ln = lines[i].replace(/\s+$/g, '').replace(/^\s+/, '');
+    if(!ln){ flushPara(); continue; }
+    if(isChapLine(ln)){
+      flushPara();
+      if(cur) chaps.push(cur);
+      cur = { t: ln, ps: [] };
+      continue;
+    }
+    buf.push(ln);
+    var lastCh = ln.charAt(ln.length - 1);
+    var next = (i + 1 < lines.length) ? lines[i + 1].trim() : '';
+    if(ENDERS.indexOf(lastCh) >= 0 || CLOSERS.indexOf(lastCh) >= 0 || !next || isChapLine(next)){
+      flushPara();
+    }
+  }
+  flushPara();
+  if(cur) chaps.push(cur);
+  if(pre.ps.length){
+    if(!chaps.length) return [{ t:'', ps: pre.ps }];
+    chaps.unshift({ t:'', ps: pre.ps });
+  }
+  return chaps.filter(function(c){ return c.ps.length > 0; });
+}
+
+function mdCleanLine(s){
+  return String(s || '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`{1,3}([^`]*)`{1,3}/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)([^*_\s][^*_]*)\1/g, '$2')
+    .replace(/^\s{0,3}([-*+]|\d+\.)\s+/, '')
+    .replace(/^\s{0,3}>\s?/, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\|/g, ' ');
+}
+function parseMd(raw){
+  raw = String(raw || '').replace(/\r\n?/g, '\n').replace(/\uFEFF/g, '');
+  var lines = raw.split('\n');
+  var chaps = [], cur = null, pre = { t:'', ps:[] };
+  var buf = [], inCode = false, codeBuf = [];
+  function target(){ return cur || pre; }
+  function flushPara(){
+    if(!buf.length) return;
+    var s = mdCleanLine(buf.join(' ')).replace(/\s+/g, ' ').trim();
+    buf = [];
+    if(s) target().ps.push(s);
+  }
+  function flushCode(){
+    if(!codeBuf.length) return;
+    var s = codeBuf.join(' ').replace(/\s+/g, ' ').trim();
+    codeBuf = [];
+    if(s) target().ps.push(s);
+  }
+  for(var i = 0; i < lines.length; i++){
+    var ln = lines[i];
+    var tr = ln.trim();
+    if(/^```/.test(tr)){ if(inCode){ flushCode(); inCode = false; } else { flushPara(); inCode = true; } continue; }
+    if(inCode){ codeBuf.push(tr); continue; }
+    if(!tr){ flushPara(); continue; }
+    var m = tr.match(/^(#{1,3})\s+(.+?)\s*#*$/);
+    if(m){
+      flushPara();
+      if(cur) chaps.push(cur);
+      cur = { t: mdCleanLine(m[2]).trim().slice(0, 80), ps: [] };
+      continue;
+    }
+    if(/^(-{3,}|\*{3,}|_{3,})$/.test(tr)){ flushPara(); continue; }
+    buf.push(tr);
+  }
+  flushPara();
+  if(inCode) flushCode();
+  if(cur) chaps.push(cur);
+  if(pre.ps.length){
+    if(!chaps.length) return [{ t:'', ps: pre.ps }];
+    chaps.unshift({ t:'', ps: pre.ps });
+  }
+  return chaps.filter(function(c){ return c.ps.length > 0; });
+}
+
+function decodeText(buf){
+  var u8 = new Uint8Array(buf);
+  if(u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) u8 = u8.subarray(3);
+  try{ return new TextDecoder('utf-8', { fatal:true }).decode(u8); }
+  catch(e){ try{ return new TextDecoder('gb18030').decode(u8); }catch(e2){ return new TextDecoder('utf-8').decode(u8); } }
+}
+
+/* ---- EPUB：自己解 zip（不依赖外部库） ---- */
+function unzip(buf){
+  var u8 = new Uint8Array(buf), dv = new DataView(buf);
+  function u16(o){ return dv.getUint16(o, true); }
+  function u32(o){ return dv.getUint32(o, true); }
+  var eo = -1;
+  for(var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--){ if(u32(i) === 0x06054b50){ eo = i; break; } }
+  if(eo < 0) throw new Error('不是有效的 EPUB（zip）文件');
+  var cnt = u16(eo + 10), cdOff = u32(eo + 16);
+  var p = cdOff, entries = {};
+  for(var k = 0; k < cnt; k++){
+    if(u32(p) !== 0x02014b50) break;
+    var method = u16(p + 10), csize = u32(p + 20);
+    var nlen = u16(p + 28), elen = u16(p + 30), clen = u16(p + 32);
+    var lho = u32(p + 42);
+    var name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + elen + clen;
+    if(name.slice(-1) === '/') continue;
+    entries[name] = { method: method, csize: csize, lho: lho };
+  }
+  return {
+    names: Object.keys(entries),
+    read: function(name){
+      var e = entries[name]; if(!e) return Promise.resolve(null);
+      var nlen = dv.getUint16(e.lho + 26, true), elen = dv.getUint16(e.lho + 28, true);
+      var start = e.lho + 30 + nlen + elen;
+      var data = u8.subarray(start, start + e.csize);
+      if(e.method === 0) return Promise.resolve(data.slice());
+      if(e.method === 8){
+        try{
+          var ds = new DecompressionStream('deflate-raw');
+          return new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer().then(function(ab){ return new Uint8Array(ab); });
+        }catch(err){ return Promise.reject(new Error('浏览器不支持解压 EPUB（需要较新的 Chrome / Safari）')); }
+      }
+      return Promise.reject(new Error('EPUB 使用了不支持的压缩方式'));
+    }
+  };
+}
+
+async function parseEpub(buf){
+  var zip = unzip(buf);
+  var dec = new TextDecoder('utf-8');
+  var contBuf = await zip.read('META-INF/container.xml');
+  if(!contBuf) throw new Error('EPUB 缺少 container.xml');
+  var contDoc = new DOMParser().parseFromString(dec.decode(contBuf), 'application/xml');
+  var rfs = contDoc.getElementsByTagName('rootfile');
+  var opfPath = rfs.length ? rfs[0].getAttribute('full-path') : '';
+  if(!opfPath) throw new Error('EPUB 找不到内容清单');
+  var opfDir = opfPath.indexOf('/') >= 0 ? opfPath.slice(0, opfPath.lastIndexOf('/') + 1) : '';
+  var opfBuf = await zip.read(opfPath);
+  if(!opfBuf) throw new Error('EPUB 内容清单读不出来');
+  var opfDoc = new DOMParser().parseFromString(dec.decode(opfBuf), 'application/xml');
+  var items = {};
+  Array.prototype.forEach.call(opfDoc.getElementsByTagName('item'), function(it){
+    items[it.getAttribute('id')] = { href: it.getAttribute('href') || '', type: it.getAttribute('media-type') || '' };
+  });
+  var order = [];
+  Array.prototype.forEach.call(opfDoc.getElementsByTagName('itemref'), function(ir){ order.push(ir.getAttribute('idref')); });
+  function resolve(href){
+    href = decodeURIComponent(String(href).split('#')[0]);
+    var parts = (opfDir + href).split('/'), out = [];
+    parts.forEach(function(x){ if(!x || x === '.') return; if(x === '..') out.pop(); else out.push(x); });
+    return out.join('/');
+  }
+  var chaps = [];
+  for(var oi = 0; oi < order.length; oi++){
+    var it = items[order[oi]];
+    if(!it || !/html|htm/i.test(it.href + ' ' + it.type)) continue;
+    var b = await zip.read(resolve(it.href));
+    if(!b) continue;
+    var doc = new DOMParser().parseFromString(dec.decode(b), 'text/html');
+    var body = doc.body; if(!body) continue;
+    Array.prototype.forEach.call(body.querySelectorAll('script,style,svg,nav,head'), function(n){ if(n.parentNode) n.parentNode.removeChild(n); });
+    var head = doc.querySelector('h1,h2,h3');
+    var htxt = head ? head.textContent.replace(/\s+/g, ' ').trim() : '';
+    var ctitle = (htxt && htxt.length <= 46) ? htxt : (doc.title || '').replace(/\s+/g, ' ').trim().slice(0, 46);
+    var ps = [];
+    var blocks = body.querySelectorAll('p,li,h4,h5,h6,blockquote,pre');
+    Array.prototype.forEach.call(blocks, function(el){
+      if(el.closest('li') === el && el.querySelector('p')) return;
+      var tx = el.textContent.replace(/\s+/g, ' ').trim();
+      if(!tx) return;
+      if(el.tagName === 'P' && tx === ctitle) return;
+      ps.push(tx);
+    });
+    if(!ps.length){
+      var raw = body.textContent.replace(/\r/g, '');
+      raw.split(/\n{2,}|\n/).forEach(function(x){ x = x.replace(/\s+/g, ' ').trim(); if(x) ps.push(x); });
+    }
+    if(!ps.length) continue;
+    chaps.push({ t: ctitle, ps: ps });
+  }
+  if(!chaps.length) throw new Error('EPUB 里没有解析到正文');
+  return chaps;
+}
+
+/* ================= 书架 ================= */
+function loadIndex(){
+  try{ var a = JSON.parse(lsGet(K_INDEX) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; }
+}
+function liveIdx(){ return loadIndex().filter(function(b){ return b && typeof b === 'object' && !b.deleted; }); }
+function saveIndex(a){ lsSet(K_INDEX, JSON.stringify(a)); }
+function fmtChars(n){
+  if(n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, '') + ' 万字';
+  if(n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + ' 千字';
+  return n + ' 字';
+}
+function newId(){ return 'b' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(16); }
+function countSents(chapters){
+  var n = 0;
+  chapters.forEach(function(c){ c.ps.forEach(function(p){ n += splitSents(p).length; }); });
+  return n;
+}
+function addBook(title, chapters, src){
+  var chars = 0;
+  chapters.forEach(function(c){ c.ps.forEach(function(p){ chars += p.length; }); });
+  if(!chapters.length || chars < 5){ toast('太短了，没有可朗读的文字'); return null; }
+  if(chars > MAX_CHARS){ toast('文字太长了（约 ' + Math.round(chars / 10000) + ' 万字），先分成几本再传吧', 3600); return null; }
+  var id = newId();
+  var t = (title || '').trim().slice(0, 60) || '未命名';
+  var rec = { id:id, title:t, src:src || '粘贴', chars:chars, n:countSents(chapters), nc:chapters.length, ts:Date.now() };
+  if(!lsSet(K_BOOK + id, JSON.stringify({ id:id, title:t, chapters:chapters }))) return null;
+  var idx = loadIndex(); idx.push(rec); saveIndex(idx);
+  return rec;
+}
+function renderShelf(){
+  var all = loadIndex();
+  /* 另一台设备删掉的书（墓碑随同步回来）：把本机残留的正文/进度清掉，腾出空间 */
+  all.forEach(function(b){
+    if(b && b.deleted){
+      try{ if(lsGet(K_BOOK + b.id)) _rm.call(localStorage, K_BOOK + b.id); }catch(e){}
+      try{ if(lsGet(K_POS + b.id)) _rm.call(localStorage, K_POS + b.id); }catch(e){}
+    }
+  });
+  var idx = all.filter(function(b){ return b && typeof b === 'object' && !b.deleted; });
+  idx.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+  countEl.textContent = idx.length ? '共 ' + idx.length + ' 本' : '';
+  if(!idx.length){
+    listEl.innerHTML = '<div class="bk-empty">还没有书。<br>上面粘贴一段文字，或上传 txt / md / epub 文件，就会出现在这里。</div>';
+    return;
+  }
+  var h = [];
+  idx.forEach(function(b){
+    var pct = 0, has = !!lsGet(K_BOOK + b.id);
+    try{
+      var p = JSON.parse(lsGet(K_POS + b.id) || 'null');
+      if(p && typeof p.i === 'number' && b.n) pct = Math.min(100, Math.round((p.i + 1) / b.n * 100));
+    }catch(e){}
+    var meta = [b.src || '粘贴', fmtChars(b.chars || 0), (b.nc > 1 ? b.nc + ' 章' : ''), (pct ? '读到 ' + pct + '%' : '')].filter(Boolean).join(' · ');
+    h.push('<div class="bk-item' + (has ? '' : ' bk-miss') + '" data-id="' + b.id + '">'
+      + '<div class="bk-imain" data-open="' + b.id + '"><div class="bk-iname">' + esc(b.title) + (has ? '' : '<span class="bk-imiss">正文未同步</span>') + '</div><div class="bk-imeta">' + esc(meta) + '</div></div>'
+      + '<button class="bk-idel" data-del="' + b.id + '">删除</button></div>');
+  });
+  listEl.innerHTML = h.join('');
+}
+var delArm = { id:'', t:0 };
+listEl.addEventListener('click', function(e){
+  var t = e.target;
+  var del = t.closest ? t.closest('[data-del]') : null;
+  if(del){
+    var id = del.getAttribute('data-del');
+    var now = Date.now();
+    if(delArm.id === id && now - delArm.t < 3200){
+      delArm.id = ''; delArm.t = 0;
+      var idx = loadIndex();
+      var rec = idx.filter(function(x){ return x.id === id; })[0];
+      /* 删除写墓碑（deleted:1）而不是把这一条抹掉：手机/电脑按 id 并集同步，没墓碑会把删掉的书复活 */
+      if(rec){ rec.deleted = 1; rec.ts = now; }
+      else { idx.push({ id:id, deleted:1, ts:now }); }
+      saveIndex(idx);
+      lsDel(K_BOOK + id); lsDel(K_POS + id);
+      renderShelf();
+      toast('已删除《' + (rec ? rec.title : '') + '》', 1800);
+    } else {
+      delArm.id = id; delArm.t = now;
+      $$('.bk-idel', listEl).forEach(function(b){ b.classList.remove('bk-arm'); b.textContent = '删除'; });
+      del.classList.add('bk-arm'); del.textContent = '再点一次删除';
+      setTimeout(function(){
+        if(delArm.id === id && Date.now() - delArm.t >= 3100){ delArm.id = ''; del.classList.remove('bk-arm'); del.textContent = '删除'; }
+      }, 3300);
+    }
+    return;
+  }
+  var open = t.closest ? t.closest('[data-open]') : null;
+  if(open){ openBook(open.getAttribute('data-open')); }
+});
+
+/* 粘贴：保存并开始听 */
+function guessTitle(txt){
+  var first = '';
+  var lines = String(txt || '').replace(/\r/g, '').split('\n');
+  for(var i = 0; i < lines.length; i++){ if(lines[i].trim()){ first = lines[i].trim(); break; } }
+  if(first && first.length <= 22 && !/[，。；！？、]/.test(first)) return first;
+  var d = new Date();
+  return '未命名 · ' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+startBtn.addEventListener('click', function(){
+  var txt = newText.value;
+  if(!txt || txt.trim().length < 5){ toast('先粘贴或输入要朗读的文字'); newText.focus(); return; }
+  var title = (newTitle.value || '').trim().slice(0, 60) || guessTitle(txt);
+  var chapters = parsePlain(txt);
+  unlockAudio();
+  var rec = addBook(title, chapters, '粘贴');
+  if(!rec) return;
+  newTitle.value = ''; newText.value = '';
+  openBook(rec.id, 0);
+  R.follow = true; syncFollowUI(); hideFloat();
+  startAt(0, true);
+});
+
+/* 上传文件 */
+uploadBtn.addEventListener('click', function(){ fileInput.click(); });
+fileInput.addEventListener('change', async function(){
+  var f = fileInput.files && fileInput.files[0];
+  fileInput.value = '';
+  if(!f) return;
+  if(f.size > 8 * 1024 * 1024){ toast('文件太大了（超过 8MB）'); return; }
+  toast('正在读取《' + f.name + '》…', 120000);
+  try{
+    var base = f.name.replace(/\.[^.]+$/, '');
+    var ext = (f.name.split('.').pop() || '').toLowerCase();
+    var chapters, src;
+    if(ext === 'epub'){
+      chapters = await parseEpub(await f.arrayBuffer()); src = 'EPUB';
+    } else {
+      var txt = decodeText(await f.arrayBuffer());
+      if(ext === 'md' || ext === 'markdown'){ chapters = parseMd(txt); src = 'Markdown'; }
+      else { chapters = parsePlain(txt); src = 'TXT'; }
+    }
+    toastEl.classList.remove('bk-show');
+    var rec = addBook(base, chapters, src);
+    if(rec){
+      renderShelf();
+      toast('已保存《' + rec.title + '》 · ' + fmtChars(rec.chars) + ' · ' + rec.n + ' 句，点开就能听', 2600);
+      openBook(rec.id);
+    }
+  }catch(err){
+    toastEl.classList.remove('bk-show');
+    toast('读取失败：' + (err && err.message || err), 4200);
+  }
+});
+
+/* ================= 阅读 / 播放引擎 ================= */
+var R = {
+  book:null, id:'', N:0, TEXTS:[], CHAP:[], EL:[], chapFirst:[], chapTitle:[],
+  chunks:[], ci:0, cur:0, active:-1, state:'idle', res:null, blobUrl:'', seq:0,
+  voice:PREF.voice, rate:PREF.rate, follow:PREF.follow, wordKey:'', unlocked:false
+};
+var audio = new Audio();
+audio.preload = 'auto';
+try{ audio.preservesPitch = true; audio.mozPreservesPitch = true; audio.webkitPreservesPitch = true; }catch(e){}
+var SILENT = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAAAAAA==';
+function unlockAudio(){
+  if(R.unlocked) return;
+  R.unlocked = true;
+  try{ audio.src = SILENT; var p = audio.play(); if(p && p.catch) p.catch(function(){}); }catch(e){}
+}
+
+function buildRender(){
+  var html = [], g = 0;
+  R.TEXTS = []; R.CHAP = []; R.chapFirst = []; R.chapTitle = [];
+  R.book.chapters.forEach(function(ch, ci){
+    R.chapFirst.push(g);
+    R.chapTitle.push(ch.t || ('第 ' + (ci + 1) + ' 章'));
+    html.push('<section class="bk-chap" data-c="' + ci + '">');
+    if(ch.t) html.push('<h2 class="bk-ch">' + esc(ch.t) + '</h2>');
+    ch.ps.forEach(function(p){
+      var sents = splitSents(p);
+      if(!sents.length) return;
+      html.push('<p class="bk-p">');
+      sents.forEach(function(s){
+        R.TEXTS.push(s); R.CHAP.push(ci);
+        html.push('<span class="bk-s" data-g="' + g + '">' + esc(s) + '</span>');
+        g++;
+      });
+      html.push('</p>');
+    });
+    html.push('</section>');
+  });
+  R.N = g;
+  bodyEl.innerHTML = html.join('');
+  R.EL = $$('.bk-s', bodyEl);
+}
+
+function clearStyling(){
+  for(var k = 0; k < R.EL.length; k++){
+    var el = R.EL[k];
+    if(el.classList.contains('bk-on') || el.classList.contains('bk-done') || el.classList.contains('bk-last')){
+      el.classList.remove('bk-on', 'bk-done', 'bk-last');
+      if(el.querySelector('.bk-w')) el.textContent = R.TEXTS[k];
+    }
+  }
+  R.active = -1; R.wordKey = '';
+}
+
+function stopAudio(){
+  try{ audio.pause(); }catch(e){}
+  if(R.blobUrl){ try{ URL.revokeObjectURL(R.blobUrl); }catch(e){} R.blobUrl = ''; }
+  try{ audio.removeAttribute('src'); audio.load(); }catch(e){}
+}
+
+function openBook(id, startIdx){
+  var raw = lsGet(K_BOOK + id);
+  if(!raw){
+    var rec = liveIdx().filter(function(x){ return x.id === id; })[0];
+    if(rec && rec.cloud === 0) toast('这本文字太长，正文只保存在上传它的那台设备上；在那台设备上打开就能听', 4600);
+    else toast('这本书的正文还没同步到这台设备，稍后再试', 3200);
+    return;
+  }
+  var data;
+  try{ data = JSON.parse(raw); }catch(e){ toast('这本书的内容已损坏'); return; }
+  if(!data || !data.chapters || !data.chapters.length){ toast('这本书没有可朗读的内容'); return; }
+  R.seq++;
+  stopAudio();
+  R.id = id; R.book = data; R.state = 'idle'; R.res = null; R.ci = 0; R.chunks = []; R.cur = 0;
+  buildRender();
+  var pos = 0;
+  if(typeof startIdx === 'number') pos = startIdx;
+  else {
+    try{
+      var p = JSON.parse(lsGet(K_POS + id) || 'null');
+      if(p && typeof p.i === 'number' && p.i >= 0 && p.i < R.N) pos = p.i;
+    }catch(e){}
+  }
+  R.cur = pos; R.active = -1;
+  shopEl.classList.add('bk-hide'); readEl.classList.remove('bk-hide');
+  ctlEl.classList.remove('bk-hide'); backBtn.classList.remove('bk-hide');
+  tocBtn.classList.toggle('bk-hide', R.chapTitle.length <= 1);
+  titleEl.textContent = data.title;
+  subEl.textContent = '';
+  buildToc();
+  updateBar(pos);
+  window.scrollTo(0, 0);
+  requestAnimationFrame(function(){
+    ensureVisible(pos, true);
+    if(pos > 0 && startIdx === undefined && R.book && R.id === id){
+      R.EL[pos].classList.add('bk-last');
+      toast('已回到上次听到的位置 · ' + pctStr(pos), 2200);
+    }
+  });
+}
+
+function backToShelf(){
+  R.seq++;
+  stopAudio();
+  R.state = 'idle'; R.res = null; R.book = null; R.EL = []; R.N = 0; R.active = -1;
+  readEl.classList.add('bk-hide'); ctlEl.classList.add('bk-hide'); backBtn.classList.add('bk-hide'); tocBtn.classList.add('bk-hide');
+  shopEl.classList.remove('bk-hide');
+  titleEl.textContent = SHELF_TITLE; subEl.textContent = SHELF_SUB;
+  progFill.style.width = '0%';
+  hidePop(); hideFloat(); closeToc();
+  window.scrollTo(0, 0);
+  renderShelf();
+}
+backBtn.addEventListener('click', backToShelf);
+
+function pctStr(g){ return R.N ? Math.round((g + 1) / R.N * 100) + '%' : '0%'; }
+
+function updateBar(g){
+  if(!R.book) return;
+  var ci = R.CHAP[g] || 0;
+  var pct = R.N ? Math.round((g + 1) / R.N * 100) : 0;
+  subEl.textContent = (R.chapTitle[ci] || ('第 ' + (ci + 1) + ' 章')) + ' · ' + pct + '%';
+  progFill.style.width = pct + '%';
+  if(tocMask.classList.contains('bk-hide') === false){
+    $$('.bk-tocitem', tocList).forEach(function(a, k){ a.classList.toggle('bk-cur', k === ci); });
+  }
+}
+
+/* ---- 目录 ---- */
+function buildToc(){
+  if(R.chapTitle.length <= 1){ tocList.innerHTML = ''; return; }
+  var h = [];
+  R.chapTitle.forEach(function(t, k){
+    h.push('<button class="bk-tocitem" data-ci="' + k + '"><span class="bk-tocnum">' + (k + 1) + '</span>' + esc(t) + '</button>');
+  });
+  tocList.innerHTML = h.join('');
+}
+function openToc(){ if(!R.book) return; var ci = R.CHAP[R.active >= 0 ? R.active : R.cur] || 0;
+  $$('.bk-tocitem', tocList).forEach(function(a, k){ a.classList.toggle('bk-cur', k === ci); });
+  tocMask.classList.remove('bk-hide'); }
+function closeToc(){ tocMask.classList.add('bk-hide'); }
+tocBtn.addEventListener('click', openToc);
+tocClose.addEventListener('click', closeToc);
+tocMask.addEventListener('click', function(e){ if(e.target === tocMask) closeToc(); });
+tocList.addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('[data-ci]') : null;
+  if(!b) return;
+  var ci = +b.getAttribute('data-ci');
+  var g = R.chapFirst[ci] || 0;
+  closeToc();
+  R.follow = true; syncFollowUI(); hideFloat();
+  ensureVisible(g, true);
+  startAt(g, true);
+});
+
+/* ---- 分块 / 合成请求 ---- */
+function makeChunks(startIdx){
+  var chunks = [], i = startIdx, first = true;
+  while(i < R.N){
+    var lim = first ? 68 : 240, maxS = first ? 3 : 12;
+    var a = i, len = 0, cnt = 0;
+    while(i < R.N && cnt < maxS && (cnt === 0 || len + R.TEXTS[i].length <= lim)){
+      len += R.TEXTS[i].length; cnt++; i++;
+    }
+    chunks.push({ a:a, b:i, sents:R.TEXTS.slice(a, i) });
+    first = false;
+  }
+  return chunks;
+}
+var mem = {}, memKeys = [];
+function fetchChunk(ch, voice){
+  var key = voice + '|' + ch.sents.join('\u0001');
+  if(mem[key]) return mem[key];
+  /* sharecode 给发布平台的反代验票（会被它吃掉），sc 给后端自己的口令校验 */
+  var p = fetch(API + '/tts?sharecode=' + SHARE + '&sc=' + SHARE, {
+    method:'POST', headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ voice:voice, sents:ch.sents })
+  }).then(function(r){
+    if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP ' + r.status + (t ? ' · ' + t.slice(0, 90) : '')); });
+    return r.json();
+  }).then(function(d){
+    if(!d || !d.ok) throw new Error((d && d.err) || '语音服务返回异常');
+    var bin = atob(d.audio), u8 = new Uint8Array(bin.length);
+    for(var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return { blob:new Blob([u8], { type:'audio/mpeg' }), s:d.s, w:d.w, dur:d.dur };
+  });
+  p.catch(function(){ if(mem[key] === p) delete mem[key]; });
+  mem[key] = p; memKeys.push(key);
+  while(memKeys.length > 40){
+    var k0 = memKeys.shift();
+    if(mem[k0] && mem[k0] !== p) delete mem[k0];
+  }
+  return p;
+}
+function shortErr(err){
+  var s = String(err && err.message || err || '');
+  if(/Failed to fetch|NetworkError|Load failed/i.test(s)) return '连不上语音服务';
+  return s.slice(0, 90);
+}
+
+function updatePlayUI(){
+  var active = (R.state === 'playing' || R.state === 'loading');
+  playBtn.classList.toggle('bk-playing', active);
+}
+
+function playChunk(k, seq, autoplay){
+  var ch = R.chunks[k];
+  if(!ch) return;
+  R.ci = k;
+  var voice = R.voice;
+  if(autoplay !== false){ R.state = 'loading'; updatePlayUI(); }
+  fetchChunk(ch, voice).then(function(res){
+    if(seq !== R.seq) return;
+    if(R.blobUrl){ try{ URL.revokeObjectURL(R.blobUrl); }catch(e){} }
+    R.blobUrl = URL.createObjectURL(res.blob);
+    R.res = res;
+    audio.src = R.blobUrl;
+    try{ audio.playbackRate = R.rate; }catch(e){}
+    if(autoplay !== false){
+      R.state = 'playing';
+      var pr = audio.play();
+      if(pr && pr.catch){
+        pr.catch(function(e){
+          if(seq !== R.seq) return;
+          if(e && e.name === 'AbortError') return;
+          R.state = 'paused'; updatePlayUI();
+          toast('浏览器没放行播放，再点一下播放键');
+        });
+      }
+    } else {
+      R.state = 'paused';
+    }
+    updatePlayUI();
+    if(R.chunks[k + 1]){ fetchChunk(R.chunks[k + 1], voice).catch(function(){}); }
+    tickNow();
+  }).catch(function(err){
+    if(seq !== R.seq) return;
+    R.state = 'error'; updatePlayUI();
+    toast('语音生成失败：' + shortErr(err) + '（点播放重试）', 3600);
+  });
+}
+
+function startAt(g, autoplay){
+  if(!R.book || !R.N) return;
+  g = Math.max(0, Math.min(R.N - 1, g | 0));
+  hidePop(); unlockAudio();
+  var seq = ++R.seq;
+  clearStyling();
+  R.chunks = makeChunks(g);
+  R.ci = 0; R.cur = g; R.res = null;
+  R.state = 'idle';
+  updateBar(g);
+  playChunk(0, seq, autoplay !== false);
+}
+
+function finishBook(){
+  R.state = 'idle'; R.cur = Math.max(0, R.N - 1);
+  updatePlayUI();
+  try{ _set.call(localStorage, K_POS + R.id, JSON.stringify({ i:R.N - 1, ts:Date.now() })); }catch(e){}
+  toast('《' + (R.book ? R.book.title : '') + '》读完了', 2600);
+}
+
+audio.addEventListener('ended', function(){
+  if(R.state !== 'playing') return;
+  if(R.ci + 1 < R.chunks.length){ playChunk(R.ci + 1, R.seq, true); }
+  else finishBook();
+});
+audio.addEventListener('error', function(){
+  if(!R.blobUrl || !R.book) return;
+  if(R.state === 'loading' || R.state === 'playing'){
+    R.state = 'error'; updatePlayUI();
+    toast('音频播放出错，点播放重试');
+  }
+});
+
+/* ---- 高亮 ---- */
+function markActive(g){
+  if(g === R.active) return;
+  var prev = R.active;
+  if(prev >= 0){
+    var pe = R.EL[prev];
+    if(pe){
+      pe.classList.remove('bk-on');
+      if(pe.querySelector('.bk-w')) pe.textContent = R.TEXTS[prev];
+      if(g > prev) pe.classList.add('bk-done');
+    }
+  }
+  if(prev >= 0 && g < prev){
+    for(var k = g; k < prev; k++) R.EL[k].classList.remove('bk-done');
+  }
+  R.active = g; R.cur = g; R.wordKey = '';
+  var el = R.EL[g];
+  if(el){ el.classList.remove('bk-done', 'bk-last'); el.classList.add('bk-on'); }
+  updateBar(g);
+  savePos(g);
+  if(R.follow) ensureVisible(g, false);
+}
+var posSaveTimer = 0;
+function savePos(g){
+  if(!R.id) return;
+  if(posSaveTimer) clearTimeout(posSaveTimer);
+  posSaveTimer = setTimeout(function(){
+    if(!R.id || !R.N) return;
+    try{ _set.call(localStorage, K_POS + R.id, JSON.stringify({ i:g, ts:Date.now() })); }catch(e){}
+  }, 600);
+}
+function paintWord(g, cs, ce){
+  var el = R.EL[g], t = R.TEXTS[g];
+  if(!el) return;
+  cs = Math.max(0, cs); ce = Math.min(t.length, ce);
+  if(ce <= cs) return;
+  var key = g + ':' + cs + ':' + ce;
+  if(key === R.wordKey) return;
+  R.wordKey = key;
+  el.textContent = '';
+  if(cs > 0) el.appendChild(document.createTextNode(t.slice(0, cs)));
+  var w = document.createElement('span');
+  w.className = 'bk-w'; w.textContent = t.slice(cs, ce);
+  el.appendChild(w);
+  if(ce < t.length) el.appendChild(document.createTextNode(t.slice(ce)));
+}
+function clearWord(g){
+  if(!R.wordKey) return;
+  var el = R.EL[g];
+  if(el && el.querySelector('.bk-w')) el.textContent = R.TEXTS[g];
+  R.wordKey = '';
+}
+
+/* ---- 同步循环 ---- */
+function tickNow(){
+  if(R.state === 'playing' && R.res && R.res.s && R.res.s.length && R.chunks[R.ci]){
+    var t = audio.currentTime || 0;
+    var st = R.res.s, lo = 0, hi = st.length - 1, si = 0;
+    while(lo <= hi){
+      var mid = (lo + hi) >> 1;
+      if(st[mid][0] <= t + 0.02){ si = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    var g = R.chunks[R.ci].a + si;
+    if(si < st.length && g < R.N){
+      if(g !== R.active) markActive(g);
+      var w = R.res.w;
+      if(w && w.length){
+        var wi = -1; lo = 0; hi = w.length - 1;
+        while(lo <= hi){
+          var m2 = (lo + hi) >> 1;
+          if(w[m2][0] <= t + 0.03){ wi = m2; lo = m2 + 1; } else hi = m2 - 1;
+        }
+        if(wi >= 0 && w[wi][1] === si && g === R.active){
+          var wEnd = (wi + 1 < w.length && w[wi + 1][1] === si) ? w[wi + 1][0] : st[si][1];
+          if(t <= wEnd + 0.2) paintWord(g, w[wi][2], w[wi][3]); else clearWord(g);
+        } else clearWord(g);
+      }
+    }
+  }
+  requestAnimationFrame(tickNow);
+}
+
+/* ---- 跟随滚动 ---- */
+var lastAuto = 0, progTarget = -1, progUntil = 0, animId = 0, animSeq = 0;
+var stickEl = $('bkStick');
+function stickyH(){ return (stickEl.offsetHeight || 110) + 16; }
+function nowMs(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }
+function curY(){ return window.pageYOffset || document.documentElement.scrollTop || 0; }
+function clampY(y){
+  var vh = window.innerHeight || document.documentElement.clientHeight;
+  var maxY = Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - vh);
+  return Math.max(0, Math.min(maxY, y));
+}
+function stopAnim(){ if(animId){ try{ cancelAnimationFrame(animId); }catch(e){} animId = 0; } }
+function markAuto(y){ progTarget = Math.round(y); progUntil = nowMs() + 180; }
+function instantScrollToY(y){
+  stopAnim(); y = clampY(y);
+  try{ window.scrollTo({ top:y, behavior:'instant' }); }
+  catch(e){ var de = document.documentElement, pv = de.style.scrollBehavior; de.style.scrollBehavior = 'auto'; window.scrollTo(0, y); de.style.scrollBehavior = pv; }
+  markAuto(y);
+}
+/* 自己逐帧滚（ease-out）：什么时候算「正在自动滚」完全可控，不会把系统平滑滚动的长尾误判成用户操作 */
+function scrollAnimTo(y){
+  stopAnim();
+  var sy = curY(); y = clampY(y);
+  var dist = y - sy;
+  if(Math.abs(dist) < 2){ markAuto(sy); return; }
+  var dur = Math.max(200, Math.min(480, Math.abs(dist) * 0.4 + 140));
+  var t0 = nowMs(), my = ++animSeq;
+  progTarget = Math.round(y); progUntil = t0 + dur + 260;
+  function step(){
+    if(my !== animSeq) return;
+    var t = (nowMs() - t0) / dur; if(t > 1) t = 1;
+    var e = 1 - Math.pow(1 - t, 3);
+    window.scrollTo(0, Math.round(sy + dist * e));
+    if(t < 1) animId = requestAnimationFrame(step);
+    else { animId = 0; window.scrollTo(0, Math.round(y)); markAuto(y); }
+  }
+  animId = requestAnimationFrame(step);
+}
+function ensureVisible(g, force){
+  var el = R.EL[g];
+  if(!el) return;
+  var r = el.getBoundingClientRect();
+  var vh = window.innerHeight || document.documentElement.clientHeight;
+  var topSafe = stickyH();
+  var bandBottom = vh - Math.max(80, vh * 0.2);
+  var now = nowMs();
+  if(!force){
+    if(r.top >= topSafe && r.bottom <= bandBottom) return;
+    if(now - lastAuto < 320) return;
+  }
+  lastAuto = now;
+  var y = clampY(curY() + r.top - Math.max(topSafe, vh * 0.36));
+  if(force) instantScrollToY(y);
+  else scrollAnimTo(y);
+}
+function syncFollowUI(){
+  followBtn.classList.toggle('on', R.follow);
+  followBtn.textContent = R.follow ? '跟随滚动' : '跟随已停';
+}
+function hideFloat(){ floatBtn.classList.add('bk-hide'); }
+function userScrolled(){
+  if(!R.follow) return;
+  stopAnim();
+  R.follow = false; savePref(); syncFollowUI();
+  if(R.state === 'playing' || R.state === 'loading'){ floatBtn.classList.remove('bk-hide'); toast('已切到手动滚动；点右下角「回到朗读位置」继续跟随', 2600); }
+}
+window.addEventListener('wheel', function(e){ if(Math.abs(e.deltaY || 0) > 1) userScrolled(); }, { passive:true });
+var touchY0 = 0;
+window.addEventListener('touchstart', function(e){ if(e.touches && e.touches.length === 1) touchY0 = e.touches[0].clientY; }, { passive:true });
+window.addEventListener('touchmove', function(e){ if(e.touches && e.touches.length === 1 && Math.abs(e.touches[0].clientY - touchY0) > 12) userScrolled(); }, { passive:true });
+window.addEventListener('scroll', function(){
+  if(!R.follow) return;
+  if(nowMs() < progUntil) return;
+  var y = curY();
+  if(progTarget >= 0 && Math.abs(y - progTarget) > 60) userScrolled();
+}, { passive:true });
+
+followBtn.addEventListener('click', function(){
+  R.follow = !R.follow; savePref(); syncFollowUI();
+  if(R.follow && R.active >= 0) ensureVisible(R.active, true);
+  hideFloat();
+});
+floatBtn.addEventListener('click', function(){
+  R.follow = true; savePref(); syncFollowUI(); hideFloat();
+  if(R.active >= 0) ensureVisible(R.active, true);
+});
+
+/* ---- 句子弹出框：从这句开始朗读 ---- */
+var popG = -1;
+function showPop(el, g){
+  popG = g;
+  var t = R.TEXTS[g] || '';
+  popTxt.textContent = t.slice(0, 30) + (t.length > 30 ? '…' : '');
+  popEl.classList.remove('bk-hide');
+  var r = el.getBoundingClientRect();
+  var pw = popEl.offsetWidth || 210, ph = popEl.offsetHeight || 66;
+  var vw = window.innerWidth || document.documentElement.clientWidth, vh = window.innerHeight || document.documentElement.clientHeight;
+  var left = Math.min(vw - pw - 8, Math.max(8, r.left + Math.min(r.width / 2, 60) - pw / 2));
+  var top = r.bottom + 8;
+  if(top + ph > vh - 8) top = Math.max(8, r.top - ph - 8);
+  popEl.style.left = Math.round(left) + 'px';
+  popEl.style.top = Math.round(top) + 'px';
+}
+function hidePop(){ popEl.classList.add('bk-hide'); popG = -1; }
+function pickSentenceEl(e){
+  try{
+    var sel = window.getSelection ? window.getSelection() : null;
+    if(sel && !sel.isCollapsed && String(sel).trim().length > 0){
+      var node = sel.anchorNode;
+      var el = node && (node.nodeType === 1 ? node : node.parentElement);
+      if(el && bodyEl.contains(el)){
+        var s = el.closest ? el.closest('.bk-s') : null;
+        if(s){ return s; }
+        var after = el.nextElementSibling;
+        if(after && after.classList && after.classList.contains('bk-s')) return after;
+      }
+      return null;
+    }
+  }catch(err){}
+  var t = e && e.target;
+  if(t && t.closest){ var s2 = t.closest('.bk-s'); if(s2 && bodyEl.contains(s2)) return s2; }
+  return null;
+}
+bodyEl.addEventListener('click', function(e){
+  if(!R.book) return;
+  var s = pickSentenceEl(e);
+  if(!s){ hidePop(); return; }
+  showPop(s, +s.getAttribute('data-g'));
+  e.stopPropagation();
+});
+function selCheck(){
+  if(!R.book) return;
+  setTimeout(function(){
+    try{
+      var sel = window.getSelection ? window.getSelection() : null;
+      if(sel && !sel.isCollapsed && String(sel).trim().length > 1){
+        var node = sel.anchorNode;
+        var el = node && (node.nodeType === 1 ? node : node.parentElement);
+        if(el && bodyEl.contains(el)){
+          var s = el.closest ? el.closest('.bk-s') : null;
+          if(!s){ var n2 = el.nextElementSibling; if(n2 && n2.classList && n2.classList.contains('bk-s')) s = n2; }
+          if(s){ showPop(s, +s.getAttribute('data-g')); }
+        }
+      }
+    }catch(err){}
+  }, 30);
+}
+document.addEventListener('mouseup', selCheck);
+document.addEventListener('touchend', selCheck);
+popGo.addEventListener('click', function(e){
+  e.stopPropagation();
+  if(popG < 0) return;
+  var g = popG;
+  hidePop();
+  R.follow = true; syncFollowUI(); hideFloat();
+  startAt(g, true);
+});
+document.addEventListener('click', function(e){
+  if(popEl.classList.contains('bk-hide')) return;
+  if(e.target && e.target.closest && e.target.closest('#bkPop')) return;
+  hidePop();
+});
+window.addEventListener('scroll', function(){ if(!popEl.classList.contains('bk-hide')) hidePop(); }, { passive:true });
+
+/* ---- 传输控制 ---- */
+playBtn.addEventListener('click', function(){
+  if(!R.book) return;
+  if(R.state === 'playing' || R.state === 'loading'){
+    R.state = 'paused';
+    try{ audio.pause(); }catch(e){}
+    updatePlayUI();
+    return;
+  }
+  if(R.state === 'paused' && R.res && audio.src){
+    unlockAudio();
+    R.follow = true; syncFollowUI(); hideFloat();
+    R.state = 'playing';
+    try{ audio.playbackRate = R.rate; }catch(e){}
+    var pr = audio.play();
+    if(pr && pr.catch) pr.catch(function(e){ if(e && e.name !== 'AbortError'){ R.state = 'paused'; updatePlayUI(); toast('浏览器没放行播放，再点一下播放键'); } });
+    updatePlayUI();
+    return;
+  }
+  R.follow = true; syncFollowUI(); hideFloat();
+  startAt(R.cur >= R.N ? 0 : R.cur, true);
+});
+function step(d){
+  if(!R.book) return;
+  var base = R.active >= 0 ? R.active : R.cur;
+  var t = Math.max(0, Math.min(R.N - 1, base + d));
+  R.follow = true; syncFollowUI(); hideFloat();
+  startAt(t, true);
+}
+prevBtn.addEventListener('click', function(){ step(-1); });
+nextBtn.addEventListener('click', function(){ step(1); });
+
+rateSel.addEventListener('change', function(){
+  var v = parseFloat(rateSel.value);
+  if(!isNaN(v)){ R.rate = v; PREF.rate = v; savePref(); try{ audio.playbackRate = v; }catch(e){} }
+});
+voiceSel.addEventListener('change', function(){
+  var v = voiceSel.value;
+  if(!v || v === R.voice) return;
+  R.voice = v; PREF.voice = v; savePref();
+  if(R.book && (R.state === 'playing' || R.state === 'paused' || R.state === 'loading' || R.state === 'error')){
+    var g = R.active >= 0 ? R.active : R.cur;
+    var wasPlaying = (R.state === 'playing' || R.state === 'loading');
+    startAt(g, wasPlaying);
+  }
+});
+
+document.addEventListener('keydown', function(e){
+  var tag = (e.target && e.target.tagName) || '';
+  if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if(e.code === 'Escape'){ hidePop(); closeToc(); return; }
+  if(!R.book) return;
+  if(e.code === 'Space'){ e.preventDefault(); playBtn.click(); }
+  else if(e.code === 'ArrowLeft'){ e.preventDefault(); step(-1); }
+  else if(e.code === 'ArrowRight'){ e.preventDefault(); step(1); }
+});
+
+/* ---- 外壳消息：云端拉到新数据后刷新书架（正在听书时不打断） ---- */
+window.addEventListener('message', function(e){
+  var d = e.data;
+  if(d && d.type === 'wb-reload'){
+    if(!R.book && typeof renderShelf === 'function') renderShelf();
+  }
+});
+
+/* ---- 下拉初始化 ---- */
+(function(){
+  VOICES.forEach(function(v){
+    var o = document.createElement('option');
+    o.value = v.id; o.textContent = v.label;
+    voiceSel.appendChild(o);
+  });
+  voiceSel.value = R.voice;
+  RATES.forEach(function(r){
+    var o = document.createElement('option');
+    o.value = String(r); o.textContent = r + '×';
+    rateSel.appendChild(o);
+  });
+  rateSel.value = String(R.rate);
+})();
+syncFollowUI();
+
+/* 启动 */
+renderShelf();
+requestAnimationFrame(tickNow);
+
+/* 测试钩子（不影响正常使用） */
+window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk };
+})();
+</script>
+</body>
+</html>
