@@ -224,7 +224,7 @@
   <div class="brand"><b>放映室</b><small>CINEMA</small></div>
   <div class="topacts">
     <button class="btn primary" onclick="document.getElementById('fileInp').click()">📂 选择影片</button>
-    <input type="file" class="fileinp" id="fileInp" accept="video/*,.mkv,.mp4,.m4v,.mov,.avi,.webm,.ts" onchange="if(this.files[0])onPickMovie(this.files[0])">
+    <input type="file" class="fileinp" id="fileInp" accept="video/*,.mkv,.mp4,.m4v,.mov,.avi,.webm,.ts,.rm,.rmvb,.ram,.flv,.wmv" onchange="if(this.files[0])onPickMovie(this.files[0])">
     <button class="btn" onclick="openAiCfg()">⚙ AI配置</button>
     <button class="btn" onclick="openHelp()">❓ 怎么用</button>
   </div>
@@ -400,7 +400,7 @@
   <div class="mdialog">
     <h3>放映室使用说明</h3>
     <p style="font-size:13px;color:var(--sub);line-height:1.7;margin:0 0 12px;">
-      1. 点击右上角「选择影片」或直接把影片拖进画面，支持 mp4 / mkv / webm / avi 等格式。<br><br>
+      1. 点击右上角「选择影片」或直接把影片拖进画面，支持 mp4 / mkv / webm / avi 等格式。<b>RM / RMVB 是 RealMedia 老格式，浏览器内核解不了</b>，需先用格式工厂 / 剪映转成 MP4（H.264 + AAC）再放进来看。<br><br>
       2. 播放器控制条：播放/暂停、快退 10 秒、快进 10 秒、进度条、音量、画面亮度、倍速、关灯（只留画面亮）、全屏。点画面可暂停，双击画面进全屏。<br><br>
       3. 右侧标签：<b>💬 对话</b>（AI 和你聊天，麦克风与输入框在这里；顶部有「清屏 / ↩ 撤销」）、AI生成、<b>历史记录</b>、时间轴。<br><br>
       4. 「AI生成」页最上面是「上传字幕」按钮：字幕(.srt/.vtt)最准，AI 会按片长分段把整部电影评论一次写好；没字幕也可粘贴剧情文本。填好 API Key（右上角「AI配置」）后一键生成。<br><br>
@@ -961,6 +961,11 @@ function onPickMovie(file){
 }
 function loadFile(file){
   if(!file) return;
+  /* RM/RMVB 是 RealMedia 老格式，浏览器内核解不了：先拦下说清楚，别让画面空着像坏了 */
+  if(/\.(rm|rmvb|ram|ra)$/i.test(file.name||'')){
+    sysTip(`《${file.name}》是 RMVB / RM（RealMedia）老格式，Edge / Chrome 浏览器内核解不了，不是播放器坏了。请先用「格式工厂」或「剪映」转成 MP4（H.264 + AAC），再拖进来；字幕、AI 评论、历史记录照常用。`);
+    return;
+  }
   if(state.url) URL.revokeObjectURL(state.url);
   state.file=file;
   state.url=URL.createObjectURL(file);
@@ -1021,7 +1026,14 @@ window.addEventListener('dragover',e=>{ e.preventDefault(); });
 window.addEventListener('drop',e=>{
   e.preventDefault();
   const f=e.dataTransfer.files[0];
-  if(f && f.type.startsWith('video/')) loadFile(f);
+  if(!f) return;
+  if(f.type.startsWith('video/') || /\.(mp4|m4v|mov|mkv|webm|avi|ts|flv|wmv|rm|rmvb|ram|mpg|mpeg|3gp)$/i.test(f.name||'')) loadFile(f);
+});
+/* 视频解码失败（不支持的老编码等）也给一句明白话，不要静默黑屏 */
+$('video').addEventListener('error',()=>{
+  if(!state.url || !video.getAttribute('src')) return;
+  const nm=(state.file&&state.file.name)||'这部影片';
+  sysTip(`《${nm}》这个视频编码浏览器解不了，画面出不来（常见于 RMVB、老旧 AVI/WMV 或特殊编码的 MKV）。请转成 MP4（H.264 + AAC）再拖进来。`);
 });
 
 function togglePlay(){ if(video.paused) video.play(); else video.pause(); }
