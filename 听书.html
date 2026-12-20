@@ -333,10 +333,10 @@
       <div class="bk-newrow">
         <button id="bkStart" class="bk-primary">保存并开始听</button>
         <button id="bkUpload" class="bk-ghost">上传文件</button>
-        <input id="bkFile" type="file" accept=".txt,.md,.markdown,.epub,text/plain,text/markdown,application/epub+zip" hidden>
-        <span class="bk-hint">TXT / Markdown / EPUB</span>
+        <input id="bkFile" type="file" accept=".txt,.md,.markdown,.epub,.mobi,.prc,.azw,.azw3,.pdf,.docx,text/plain,text/markdown,application/epub+zip,application/pdf,application/x-mobipocket-ebook,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <span class="bk-hint">TXT · MD · EPUB · MOBI · AZW3 · PDF · Word</span>
       </div>
-      <div class="bk-tip">上传的电子书会先拆出章节再读。文字存在工作台自己的数据里，手机、电脑自动同步；书太大超过同步容量的只留在本机，照样能听。</div>
+      <div class="bk-tip">上传的电子书（EPUB / MOBI / AZW3 / PDF / Word）会先自动提取文字、拆出章节再读。文字存在工作台自己的数据里，手机、电脑自动同步；书太大超过同步容量的只留在本机，照样能听。</div>
     </div>
     <div class="bk-listhead">
       <div class="bk-tabs" id="bkTabs">
@@ -474,7 +474,7 @@ function splitSents(text){
   return out;
 }
 var CHAP_RE = /^(第\s*[0-9一二三四五六七八九十百千零〇两]{1,9}\s*[章回节卷篇部集幕])([\s:：·\-—].{0,28})?$/;
-var CHAP_RE2 = /^(序章|序言|自序|前言|引言|楔子|引子|尾声|后记|终章|番外[^\n]{0,20}|Chapter\s+\d+[^\n]{0,36})$/i;
+var CHAP_RE2 = /^(序章|序言|自序|前言|引言|楔子|引子|尾声|后记|终章|番外[^\n]{0,20}|Chapter\s+[0-9IVXLC]+[^\n]{0,36})$/i;
 function isChapLine(s){ return s.length <= 42 && (CHAP_RE.test(s) || CHAP_RE2.test(s)); }
 
 function parsePlain(raw){
@@ -673,6 +673,395 @@ async function parseEpub(buf){
   return chaps;
 }
 
+
+/* ================= PDF / MOBI / AZW3 / Word 导入 ================= */
+var MAX_FILE = 100 * 1024 * 1024;   /* 单个上传文件上限 100MB（只提取文字，不读图） */
+
+function loadAuxScript(src, check){
+  return new Promise(function(res, rej){
+    var s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = function(){ if(check()) res(); else rej(new Error('组件加载后不可用')); };
+    s.onerror = function(){ rej(new Error('组件加载失败，检查网络后再试')); };
+    document.head.appendChild(s);
+  });
+}
+
+/* ---- 标题里混进上一段结尾时（有的书 h2 把上一句也包进去），只留章节名 ---- */
+function normChapTitle(t){
+  t = cleanLineText(t);
+  var m = t.match(/((?:第\s*[0-9一二三四五六七八九十百千零〇两]{1,9}\s*[章回节卷篇部集幕])(?:[\s:：·\-—].{0,28})?|Chapter\s+[0-9IVXLC]+[^\n]{0,36})$/i);
+  if(m && m.index > 0) return m[0].trim().slice(0, 60);
+  return t.slice(0, 60);
+}
+
+/* ---- 把一段 HTML 文档拆成章节（MOBI / AZW3 / 通用） ---- */
+function extractDocChapters(doc){
+  var out = [], cur = null;
+  function ensure(){ if(!cur){ cur = { t:'', ps:[] }; out.push(cur); } return cur; }
+  function open(t){ cur = { t:normChapTitle(t), ps:[] }; out.push(cur); return cur; }
+  function add(t, isHead){
+    t = String(t || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    if(!t) return;
+    if(/(\.{3,}|…{2,}|·{3,})\s*\d{1,4}\s*$/.test(t)) return;   /* 目录里带页码的行 */
+    if(isHead && t.length <= 60){ open(t); return; }
+    if(isChapLine(t) && (!cur || cur.ps.length)){ open(t); return; }
+    ensure().ps.push(t);
+  }
+  if(!doc) return [];
+  var root = doc.body || (doc.getElementsByTagName && doc.getElementsByTagName('body')[0]) || doc.documentElement;
+  if(!root) return [];
+  try{
+    Array.prototype.forEach.call(root.querySelectorAll('script,style,noscript,svg,nav,head,rp,rt'), function(n){
+      if(n.parentNode) n.parentNode.removeChild(n);
+    });
+  }catch(e){}
+  var blocks = [];
+  try{ blocks = Array.prototype.slice.call(root.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,div')); }catch(e){}
+  blocks.forEach(function(el){
+    var tag = String(el.tagName || '').toLowerCase();
+    if(tag === 'div'){
+      if(el.querySelector && el.querySelector('p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre,table,ul,ol,section')) return;
+    } else if(tag === 'li' || tag === 'blockquote'){
+      if(el.querySelector && el.querySelector('p,div,li')) return;
+    }
+    var tx = el.textContent || '';
+    if(!tx.replace(/\s+/g, '')) return;
+    add(tx, /^h[1-6]$/.test(tag));
+  });
+  var got = 0;
+  out.forEach(function(c){ c.ps.forEach(function(p2){ got += p2.length; }); });
+  if(got < 5){
+    /* 没有成块的标签时退回按原文换行拆段 */
+    out = []; cur = null;
+    var raw = String(root.textContent || '').replace(/\r/g, '');
+    raw.split(/\n+/).forEach(function(l){ add(l, false); });
+  }
+  return out.filter(function(c){ return c.ps.length > 0; });
+}
+
+/* ---- PDF：懒加载 pdf.js，按页面位置还原行与段落 ---- */
+var _pdfLibP = null;
+function loadPdfLib(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(!_pdfLibP){
+    _pdfLibP = loadAuxScript('libs/pdf.min.js', function(){ return !!window.pdfjsLib; }).then(function(){
+      try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js'; }catch(e){}
+      return window.pdfjsLib;
+    });
+    _pdfLibP.catch(function(){ _pdfLibP = null; });
+  }
+  return _pdfLibP;
+}
+
+function cjkChar(c){ return /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(c); }
+function joinPdfLine(a, b){
+  if(!a) return b;
+  if(/[A-Za-z]-$/.test(a) && /^[a-z]/.test(b)) return a.slice(0, -1) + b;
+  var last = a.charAt(a.length - 1), first = b.charAt(0);
+  if(cjkChar(last) || cjkChar(first)) return a + b;
+  return a + ' ' + b;
+}
+function isPageNoise(t){
+  t = String(t || '').trim();
+  if(!t) return true;
+  if(/^[-–—·•\s]*\d{1,4}[-–—·•\s]*$/.test(t)) return true;
+  if(/^第\s*\d{1,4}\s*页(\s*[/／,，]?\s*共\s*\d+\s*页)?$/.test(t)) return true;
+  if(/^(page|p\.)\s*\d{1,4}(\s*(of|\/)\s*\d+)?$/i.test(t)) return true;
+  if(/^\d{1,4}\s*\/\s*\d{1,4}$/.test(t)) return true;
+  /* 浏览器「打印成 PDF」自带的页脚：文件路径/网址 + 页码，或日期时间 */
+  if(/^file:\/\//i.test(t) || /^https?:\/\/\S+\s+\d{1,4}\s*\/\s*\d{1,4}$/i.test(t)) return true;
+  if(/\s\d{1,4}\s*\/\s*\d{1,4}$/.test(t) && t.length <= 220 && /[\/\\%_]|\.(html?|pdf|cn|com)\b/i.test(t)) return true;
+  if(/^\d{1,4}[\/-]\d{1,2}[\/-]\d{1,4}[,，]?\s*\d{1,2}:\d{2}/.test(t)) return true;
+  return false;
+}
+function pdfItemsToLines(items){
+  var lines = [], cur = null;
+  function flush(){ if(cur && cur.txt.trim()) lines.push(cur); cur = null; }
+  for(var i = 0; i < items.length; i++){
+    var it = items[i];
+    if(!it) continue;
+    var tr = it.transform || [1, 0, 0, 1, 0, 0];
+    var x = tr[4], y = tr[5];
+    var h = Math.sqrt(tr[2] * tr[2] + tr[3] * tr[3]) || it.height || 10;
+    var str = it.str;
+    if(typeof str !== 'string' || !str){
+      if(it.hasEOL) flush();
+      continue;
+    }
+    if(!cur || (it.hasEOL && false) || Math.abs(y - cur.y) > Math.max(2.6, Math.min(cur.h, h) * 0.55)){
+      flush();
+      cur = { y:y, h:h, x0:x, x1:x, txt:'' };
+    }
+    if(cur.txt && x > cur.x1 + Math.max(1, h * 0.22) && !/\s$/.test(cur.txt) && !/^\s/.test(str)) cur.txt += ' ';
+    cur.txt += str;
+    if(x + (it.width || 0) > cur.x1) cur.x1 = x + (it.width || 0);
+    if(x < cur.x0) cur.x0 = x;
+    if(h > cur.h) cur.h = h;
+    if(it.hasEOL) flush();
+  }
+  flush();
+  return lines;
+}
+function pdfPagesToChapters(pages, numPages){
+  /* 统计每页首尾重复出现的短行（页眉、页脚、书名线），多次出现就丢掉 */
+  var freq = {}, seenAll = {};
+  pages.forEach(function(lines){
+    if(!lines.length) return;
+    var cand = lines.slice(0, 2).concat(lines.slice(-2)), seen = {};
+    cand.forEach(function(l){
+      var k = String(l.txt || '').replace(/\s+/g, ' ').trim();
+      if(!k || k.length > 48 || seen[k]) return;
+      seen[k] = 1; freq[k] = (freq[k] || 0) + 1;
+    });
+  });
+  var minRep = Math.max(3, Math.ceil(numPages * 0.35));
+  Object.keys(freq).forEach(function(k){ if(freq[k] >= minRep) seenAll[k] = 1; });
+
+  var chaps = [], cur = null, para = '';
+  function ensure(){ if(!cur){ cur = { t:'', ps:[] }; chaps.push(cur); } return cur; }
+  function open(t){ cur = { t:String(t || '').slice(0, 60), ps:[] }; chaps.push(cur); }
+  function flushPara(){
+    var s = cleanLineText(para);
+    para = '';
+    if(!s) return;
+    if(isChapLine(s) && s.length <= 42){ open(s); return; }
+    ensure().ps.push(s);
+  }
+  var prevLine = null, prevPage = -1;
+
+  pages.forEach(function(lines, pi){
+    var clean = lines.filter(function(l){
+      var k = String(l.txt || '').replace(/\s+/g, ' ').trim();
+      return k && !isPageNoise(k) && !seenAll[k];
+    });
+    if(!clean.length) return;
+    /* 本页正常行距（行基线差的中位数） */
+    var gaps = [];
+    for(var g = 1; g < clean.length; g++){
+      var d = clean[g - 1].y - clean[g].y;
+      if(d > clean[g].h * 0.8 && d < clean[g].h * 3.2) gaps.push(d);
+    }
+    gaps.sort(function(a, b){ return a - b; });
+    var medGap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+    var minX = clean[0].x0, maxX = clean[0].x1;
+    clean.forEach(function(l){ if(l.x0 < minX) minX = l.x0; if(l.x1 > maxX) maxX = l.x1; });
+
+    clean.forEach(function(l, li){
+      var t = cleanLineText(l.txt);
+      if(!t) return;
+      /* 章标题：另起一章 */
+      if(isChapLine(t) && t.length <= 42){
+        flushPara();
+        open(t);
+        prevLine = l; prevPage = pi;
+        return;
+      }
+      if(prevLine && para && prevPage === pi){
+        var gapNow = prevLine.y - l.y;
+        var brk = false;
+        if(gapNow > Math.max(medGap * 1.55, l.h * 0.8, prevLine.h * 1.45)) brk = true;
+        if(prevLine.txt){
+          var pt = cleanLineText(prevLine.txt);
+          var shortLine = prevLine.x1 < maxX - Math.max(prevLine.h * 3, (maxX - minX) * 0.18);
+          if(shortLine && /[。！？!?…」』”’）)\.]$/.test(pt)) brk = true;
+        }
+        if(brk) flushPara();
+      } else if(prevLine && para && prevPage !== pi){
+        /* 跨页：上页最后一行是句末或明显短行就分段，否则接着上一段 */
+        var pt2 = cleanLineText(prevLine.txt);
+        var endPage = prevPage < pi - 1;
+        if(endPage || /[。！？!?…」』”’）)\.]$/.test(pt2) && cleanLineText(prevLine.txt).length < 40) flushPara();
+      }
+      if(para.length > 420) flushPara();
+      para = joinPdfLine(para, t);
+      prevLine = l; prevPage = pi;
+    });
+  });
+  flushPara();
+  var res = chaps.filter(function(c){ return c.ps.length > 0; });
+
+  /* 没有再分章的长文档，按 9000 字左右切成「第 N 部分」，目录能跳 */
+  var total = 0;
+  res.forEach(function(c){ c.ps.forEach(function(p3){ total += p3.length; }); });
+  if(res.length === 1 && total >= 18000){
+    var parts = [], curPart = null, plen = 0;
+    res[0].ps.forEach(function(p4){
+      if(!curPart || plen >= 9000){
+        curPart = { t:'第 ' + (parts.length + 1) + ' 部分', ps:[] };
+        parts.push(curPart); plen = 0;
+      }
+      curPart.ps.push(p4); plen += p4.length;
+    });
+    if(parts.length > 1) return parts;
+  }
+  return res;
+}
+function cleanLineText(s){
+  return String(s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+}
+async function parsePdf(buf, onStep){
+  var lib = await loadPdfLib();
+  var task = lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false });
+  var pdf;
+  try{ pdf = await task.promise; }
+  catch(err){
+    var nm = err && err.name, em = String((err && err.message) || err || '');
+    if(nm === 'PasswordException' || /password/i.test(em)) throw new Error('这个 PDF 有密码保护，先去掉密码再上传');
+    throw new Error('PDF 打不开：' + (em.slice(0, 60) || '文件损坏'));
+  }
+  var np = pdf.numPages || 0;
+  if(!np) throw new Error('PDF 里没有页面');
+  var pages = [];
+  for(var p = 1; p <= np; p++){
+    if(onStep) onStep(p, np);
+    var page = await pdf.getPage(p);
+    var tc = await page.getTextContent();
+    pages.push(pdfItemsToLines(tc.items || []));
+    try{ page.cleanup(); }catch(e){}
+  }
+  try{ pdf.destroy(); }catch(e){}
+  var chaps = pdfPagesToChapters(pages, np);
+  var total = 0;
+  chaps.forEach(function(c){ c.ps.forEach(function(x){ total += x.length; }); });
+  if(total < 10) throw new Error('PDF 里没有能提取的文字（可能是扫描图片），需要先 OCR 转成文字');
+  return chaps;
+}
+
+/* ---- MOBI / AZW / AZW3：foliate-mobi.js（含 KF8 骨架重组） ---- */
+var _mobiModP = null;
+function loadMobiLib(){
+  if(!_mobiModP){
+    _mobiModP = import('./libs/foliate-mobi.js').then(function(m){ return m; }, function(){
+      _mobiModP = null;
+      throw new Error('加载电子书解析组件失败，检查网络后再试');
+    });
+  }
+  return _mobiModP;
+}
+async function parseMobi(file, onStep){
+  var mod = await loadMobiLib();
+  var noUnzlib = function(){ return Promise.reject(new Error('no unzlib')); };
+  var book;
+  try{
+    book = await new mod.MOBI({ unzlib: noUnzlib }).open(file);
+  }catch(err){
+    var em = String((err && err.message) || err || '');
+    if(/encrypt|drm/i.test(em)) throw new Error('这本书有 DRM 加密，读不了，请换无加密的文件');
+    throw new Error('这个电子书打不开：' + (em.slice(0, 60) || '文件损坏'));
+  }
+  var secs = (book && book.sections) || [], chaps = [];
+  for(var i = 0; i < secs.length; i++){
+    var sec = secs[i];
+    if(!sec || typeof sec.createDocument !== 'function') continue;
+    if(onStep) onStep(i + 1, secs.length);
+    var doc = null;
+    try{ doc = await sec.createDocument(); }catch(e){ continue; }
+    var part = extractDocChapters(doc);
+    for(var k = 0; k < part.length; k++) chaps.push(part[k]);
+  }
+  if(!chaps.length) throw new Error('这个文件里没有提取到文字（可能是图片书或新版 KF8 格式）');
+  return chaps;
+}
+
+/* ---- Word .docx：解 zip 读 word/document.xml ---- */
+async function parseDocx(buf){
+  var zip;
+  try{ zip = unzip(buf); }catch(e){ throw new Error('这个 Word 文件不是标准的 .docx（可能已损坏或加密）'); }
+  var docPath = '';
+  zip.names.forEach(function(n){ if(!docPath && /^word\/document\d*\.xml$/i.test(n)) docPath = n; });
+  if(!docPath) throw new Error('Word 文件里找不到正文（旧版 .doc 请另存为 .docx）');
+  var xmlBuf = await zip.read(docPath);
+  if(!xmlBuf) throw new Error('Word 正文读取失败');
+  var xmlStr = new TextDecoder('utf-8').decode(xmlBuf);
+  var doc;
+  try{ doc = new DOMParser().parseFromString(xmlStr, 'application/xml'); }catch(e){ throw new Error('Word 正文解析失败'); }
+  if(doc.querySelector && doc.querySelector('parsererror')) throw new Error('Word 正文解析失败');
+  var body = doc.getElementsByTagName('w:body')[0] || doc.documentElement;
+  if(!body) throw new Error('Word 里没有正文');
+
+  var chaps = [], cur = null;
+  function ensure(){ if(!cur){ cur = { t:'', ps:[] }; chaps.push(cur); } return cur; }
+  function open(t){ cur = { t:normChapTitle(t), ps:[] }; chaps.push(cur); }
+  function add(t, isHead){
+    t = cleanLineText(t);
+    if(!t) return;
+    if(/(\.{3,}|…{2,}|·{3,})\s*\d{1,4}\s*$/.test(t)) return;
+    if(isHead && t.length <= 60){ open(t); return; }
+    if(isChapLine(t) && (!cur || cur.ps.length)){ open(t); return; }
+    ensure().ps.push(t);
+  }
+  function paraText(p){
+    var txt = '';
+    (function walk(node){
+      for(var n = node.firstChild; n; n = n.nextSibling){
+        if(n.nodeType !== 1) continue;
+        var tag = n.tagName || '';
+        if(tag === 'w:t') txt += n.textContent || '';
+        else if(tag === 'w:tab') txt += ' ';
+        else if(tag === 'w:br' || tag === 'w:cr') txt += '\n';
+        else if(tag === 'w:noBreakHyphen') txt += '-';
+        else if(tag === 'w:pPr' || tag === 'w:rPr' || tag === 'w:instrText' || tag === 'w:del' || tag === 'w:delText' || tag === 'w:fldChar') continue;
+        else walk(n);
+      }
+    })(p);
+    return txt;
+  }
+  function isHeading(p){
+    var pPr = p.getElementsByTagName('w:pPr')[0];
+    if(!pPr) return false;
+    var st = pPr.getElementsByTagName('w:pStyle')[0];
+    if(st){
+      var sv = String(st.getAttribute('w:val') || '');
+      if(/^(heading|标题)\s*[1-6]$/i.test(sv) || /^[1-6]$/.test(sv) || /^title$/i.test(sv)) return true;
+    }
+    var ol = pPr.getElementsByTagName('w:outlineLvl')[0];
+    if(ol){
+      var lv = parseInt(ol.getAttribute('w:val'), 10);
+      if(!isNaN(lv) && lv <= 5) return true;
+    }
+    return false;
+  }
+  function addParagraph(p){
+    var txt = paraText(p), head = isHeading(p);
+    var parts = String(txt).replace(/\u00a0/g, ' ').split('\n');
+    for(var i = 0; i < parts.length; i++){
+      var s = parts[i].trim();
+      if(!s) continue;
+      add(s, head && i === 0);
+    }
+  }
+  var kids = body.children || body.childNodes;
+  for(var i = 0; i < kids.length; i++){
+    var el = kids[i];
+    if(el.nodeType !== 1) continue;
+    var tn = el.tagName || '';
+    if(tn === 'w:p'){ addParagraph(el); }
+    else if(tn === 'w:tbl'){
+      var rows = el.getElementsByTagName('w:tr');
+      for(var r = 0; r < rows.length; r++){
+        var cells = rows[r].getElementsByTagName('w:tc'), rowTxt = [];
+        for(var c = 0; c < cells.length; c++){
+          var cps = cells[c].getElementsByTagName('w:p'), ct = [];
+          for(var q = 0; q < cps.length; q++){
+            var tx = cleanLineText(paraText(cps[q]));
+            if(tx) ct.push(tx);
+          }
+          if(ct.length) rowTxt.push(ct.join(' '));
+        }
+        if(rowTxt.length) add(rowTxt.join(' | '), false);
+      }
+    }
+    else if(tn === 'w:sdt'){
+      var sps = el.getElementsByTagName('w:p');
+      for(var si = 0; si < sps.length; si++) addParagraph(sps[si]);
+    }
+  }
+  chaps = chaps.filter(function(c){ return c.ps.length > 0; });
+  if(!chaps.length) throw new Error('Word 文档里没有提取到文字');
+  return chaps;
+}
+
 /* ================= 书架 ================= */
 function loadIndex(){
   try{ var a = JSON.parse(lsGet(K_INDEX) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; }
@@ -736,7 +1125,7 @@ function renderShelf(){
     } else if(done.length){
       listEl.innerHTML = '<div class="bk-empty">书架上的书都听完了。<br>点上面「已听完」翻出历史记录重听。</div>';
     } else {
-      listEl.innerHTML = '<div class="bk-empty">还没有书。<br>上面粘贴一段文字，或上传 txt / md / epub 文件，就会出现在这里。</div>';
+      listEl.innerHTML = '<div class="bk-empty">还没有书。<br>上面粘贴一段文字，或上传 txt / md / epub / mobi / azw3 / pdf / word 文件，就会出现在这里。</div>';
     }
     return;
   }
@@ -825,36 +1214,64 @@ startBtn.addEventListener('click', function(){
   startAt(0, true);
 });
 
-/* 上传文件 */
+/* 上传文件：TXT / MD / EPUB / MOBI / AZW3 / PDF / Word */
 uploadBtn.addEventListener('click', function(){ fileInput.click(); });
-fileInput.addEventListener('change', async function(){
-  var f = fileInput.files && fileInput.files[0];
-  fileInput.value = '';
+
+async function importFile(f){
   if(!f) return;
-  if(f.size > 8 * 1024 * 1024){ toast('文件太大了（超过 8MB）'); return; }
-  toast('正在读取《' + f.name + '》…', 120000);
+  if(f.size > MAX_FILE){ toast('文件太大了（超过 100MB）', 3600); return; }
+  var name = f.name || '未命名';
+  var ext = (name.split('.').pop() || '').toLowerCase();
+  var base = name.replace(/\.[^.]+$/, '');
+  var progress = function(cur, total){
+    if(total > 1) toast('正在提取《' + name + '》 ' + cur + ' / ' + total + (ext === 'pdf' ? ' 页…' : ' 节…'), 600000);
+  };
+  toast('正在提取《' + name + '》里的文字…', 600000);
   try{
-    var base = f.name.replace(/\.[^.]+$/, '');
-    var ext = (f.name.split('.').pop() || '').toLowerCase();
     var chapters, src;
     if(ext === 'epub'){
       chapters = await parseEpub(await f.arrayBuffer()); src = 'EPUB';
+    } else if(ext === 'pdf'){
+      chapters = await parsePdf(await f.arrayBuffer(), progress); src = 'PDF';
+    } else if(ext === 'docx'){
+      chapters = await parseDocx(await f.arrayBuffer()); src = 'Word';
+    } else if(ext === 'doc'){
+      throw new Error('旧版 .doc 格式读不了，用 Word 打开另存为 .docx 再上传');
+    } else if(ext === 'wps' || ext === 'rtf'){
+      throw new Error('暂不支持 .' + ext + '，用 Word 另存为 .docx 再上传');
+    } else if(ext === 'mobi' || ext === 'prc'){
+      chapters = await parseMobi(f, progress); src = 'MOBI';
+    } else if(ext === 'azw3' || ext === 'azw'){
+      chapters = await parseMobi(f, progress); src = 'AZW3';
     } else {
-      var txt = decodeText(await f.arrayBuffer());
-      if(ext === 'md' || ext === 'markdown'){ chapters = parseMd(txt); src = 'Markdown'; }
-      else { chapters = parsePlain(txt); src = 'TXT'; }
+      /* txt / md / 其它：先看文件头是不是改错后缀的 PDF / MOBI */
+      var head = new Uint8Array(await f.slice(0, 68).arrayBuffer());
+      var pdfMagic = head.length >= 4 && head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46;
+      var magic = head.length >= 68 ? String.fromCharCode.apply(null, head.subarray(60, 68)) : '';
+      if(pdfMagic){ chapters = await parsePdf(await f.arrayBuffer(), progress); src = 'PDF'; }
+      else if(magic === 'BOOKMOBI'){ chapters = await parseMobi(f, progress); src = 'MOBI'; }
+      else {
+        var txt = decodeText(await f.arrayBuffer());
+        if(ext === 'md' || ext === 'markdown'){ chapters = parseMd(txt); src = 'Markdown'; }
+        else { chapters = parsePlain(txt); src = 'TXT'; }
+      }
     }
     toastEl.classList.remove('bk-show');
     var rec = addBook(base, chapters, src);
     if(rec){
       renderShelf();
-      toast('已保存《' + rec.title + '》 · ' + fmtChars(rec.chars) + ' · ' + rec.n + ' 句，点开就能听', 2600);
+      toast('已保存《' + rec.title + '》 · ' + fmtChars(rec.chars) + ' · ' + rec.n + ' 句，点开就能听', 2800);
       openBook(rec.id);
     }
   }catch(err){
     toastEl.classList.remove('bk-show');
-    toast('读取失败：' + (err && err.message || err), 4200);
+    toast('读取失败：' + ((err && err.message) || err), 4600);
   }
+}
+fileInput.addEventListener('change', function(){
+  var f = fileInput.files && fileInput.files[0];
+  fileInput.value = '';
+  importFile(f);
 });
 
 /* ================= 阅读 / 播放引擎 ================= */
@@ -1503,7 +1920,7 @@ renderShelf();
 requestAnimationFrame(tickNow);
 
 /* 测试钩子（不影响正常使用） */
-window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, finishBook:finishBook, markFinished:markFinished };
+window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, parsePdf:parsePdf, parseMobi:parseMobi, parseDocx:parseDocx, extractDocChapters:extractDocChapters, importFile:importFile, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, finishBook:finishBook, markFinished:markFinished };
 })();
 </script>
 </body>
