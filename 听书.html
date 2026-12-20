@@ -191,6 +191,39 @@
     background:#fffaf3; color:var(--accent); font-size:13px; font-weight:600;
     box-shadow:0 4px 16px rgba(90,60,40,.16);
   }
+  /* ===== 手机版右下角两个常驻按钮：回到最上 / 回到朗读位置（电脑版不显示） =====
+     手机上部文字一滚就没了，原来「回到朗读位置」只在播放中手动滚动后出现，暂停/跟随时就消失，
+     也不容易按。现在阅读时两个按钮一直固定在右下角，46px 高、带底色阴影，随时点得到。 */
+  .bk-mfabs{ display:none; }
+  .bk-mfab{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    height:46px !important; min-height:46px !important; padding:0 15px;
+    border-radius:23px; border:1px solid rgba(184,113,78,.45);
+    background:rgba(255,250,243,.97); color:var(--accent);
+    font-family:inherit; font-size:13.5px !important; font-weight:700; letter-spacing:.02em;
+    white-space:nowrap; box-shadow:0 5px 18px rgba(70,45,25,.2);
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  .bk-mfab .bk-mfab-a{ font-size:16px; line-height:1; font-weight:400; }
+  .bk-mfab:active{ transform:scale(.97); background:#fff; }
+  .bk-mfab-loc{ background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 6px 20px rgba(184,113,78,.38); }
+  .bk-mfab-loc:active{ background:#a35f3f; }
+  html[data-wb-mobile="1"] .bk-mfabs:not(.bk-hide){
+    position:fixed; right:12px; bottom:calc(14px + env(safe-area-inset-bottom, 0px)); z-index:52;
+    display:flex; flex-direction:column; align-items:flex-end; gap:8px;
+  }
+  html[data-wb-mobile="1"] #bkFloat{ display:none !important; }
+  /* 手机版提示条上移，别压住右下角两个常驻按钮 */
+  html[data-wb-mobile="1"] .bk-toast{ bottom:calc(122px + env(safe-area-inset-bottom, 0px)); }
+  @media (max-width:640px){
+    .bk-mfabs:not(.bk-hide){
+      position:fixed; right:12px; bottom:calc(14px + env(safe-area-inset-bottom, 0px)); z-index:52;
+      display:flex; flex-direction:column; align-items:flex-end; gap:8px;
+    }
+    #bkFloat{ display:none !important; }
+    .bk-toast{ bottom:calc(122px + env(safe-area-inset-bottom, 0px)); }
+    .bk-wrap{ padding-bottom:130px; }   /* 底部留出空间，最后几句不被悬浮按钮压住 */
+  }
   /* 句子弹出框 */
   .bk-pop{
     position:fixed; z-index:70; display:flex; flex-direction:column; gap:5px;
@@ -322,6 +355,10 @@
   </div>
 
   <button id="bkFloat" class="bk-float bk-hide">↩ 回到朗读位置</button>
+  <div id="bkMFabs" class="bk-mfabs bk-hide">
+    <button id="bkMTop" class="bk-mfab" type="button"><span class="bk-mfab-a">↑</span>回到最上</button>
+    <button id="bkMFloat" class="bk-mfab bk-mfab-loc" type="button"><span class="bk-mfab-a">↩</span>回到朗读位置</button>
+  </div>
 
   <div id="bkPop" class="bk-pop bk-hide">
     <button id="bkPopGo" class="bk-popgo">▶ 从这里开始朗读</button>
@@ -409,6 +446,7 @@ var rateSel = $('bkRate'), voiceSel = $('bkVoice'), followBtn = $('bkFollow'), p
 var newTitle = $('bkNewTitle'), newText = $('bkNewText'), startBtn = $('bkStart'), uploadBtn = $('bkUpload'), fileInput = $('bkFile');
 var listEl = $('bkList'), countEl = $('bkCount'), tabsEl = $('bkTabs');
 var floatBtn = $('bkFloat'), popEl = $('bkPop'), popGo = $('bkPopGo'), popTxt = $('bkPopTxt');
+var mfabsEl = $('bkMFabs'), mTopBtn = $('bkMTop'), mFloatBtn = $('bkMFloat');
 var tocMask = $('bkTocMask'), tocList = $('bkTocList'), tocClose = $('bkTocClose');
 var toastEl = $('bkToast');
 
@@ -905,6 +943,7 @@ function openBook(id, startIdx){
   }
   R.cur = pos; R.active = -1;
   shopEl.classList.add('bk-hide'); readEl.classList.remove('bk-hide');
+  syncMFabs();
   ctlEl.classList.remove('bk-hide'); backBtn.classList.remove('bk-hide');
   tocBtn.classList.toggle('bk-hide', R.chapTitle.length <= 1);
   titleEl.textContent = data.title;
@@ -932,7 +971,7 @@ function backToShelf(){
   shopEl.classList.remove('bk-hide');
   titleEl.textContent = SHELF_TITLE; subEl.textContent = SHELF_SUB;
   progFill.style.width = '0%';
-  hidePop(); hideFloat(); closeToc();
+  hidePop(); hideFloat(); syncMFabs(); closeToc();
   window.scrollTo(0, 0);
   renderShelf();
 }
@@ -1250,6 +1289,11 @@ function syncFollowUI(){
   followBtn.textContent = R.follow ? '跟随滚动' : '跟随已停';
 }
 function hideFloat(){ floatBtn.classList.add('bk-hide'); }
+/* 手机版常驻悬浮按钮：进阅读视图就显示，回书架就收起（电脑版由 CSS 隐藏这一组） */
+function syncMFabs(){
+  if(R.book && readEl && !readEl.classList.contains('bk-hide')) mfabsEl.classList.remove('bk-hide');
+  else mfabsEl.classList.add('bk-hide');
+}
 function userScrolled(){
   if(!R.follow) return;
   stopAnim();
@@ -1275,6 +1319,24 @@ followBtn.addEventListener('click', function(){
 floatBtn.addEventListener('click', function(){
   R.follow = true; savePref(); syncFollowUI(); hideFloat();
   if(R.active >= 0) ensureVisible(R.active, true);
+});
+/* ---- 手机版：常驻「回到最上」与「回到朗读位置」 ---- */
+mTopBtn.addEventListener('click', function(){
+  var wasFollow = R.follow;
+  stopAnim(); hidePop();
+  if(R.book){ R.follow = false; savePref(); syncFollowUI(); }
+  try{ window.scrollTo({ top:0, behavior:'instant' }); }
+  catch(e){ window.scrollTo(0, 0); }
+  markAuto(0);
+  if(wasFollow && (R.state === 'playing' || R.state === 'loading')){
+    toast('已停在最上 · 点右下角「回到朗读位置」继续跟着听', 2600);
+  }
+});
+mFloatBtn.addEventListener('click', function(){
+  if(!R.book) return;
+  R.follow = true; savePref(); syncFollowUI();
+  var g = (R.active >= 0) ? R.active : R.cur;
+  if(g >= 0) ensureVisible(g, true);
 });
 
 /* ---- 句子弹出框：从这句开始朗读 ---- */
