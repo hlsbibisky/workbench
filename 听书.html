@@ -336,7 +336,7 @@
         <input id="bkFile" type="file" accept=".txt,.md,.markdown,.epub,.mobi,.prc,.azw,.azw3,.pdf,.docx,text/plain,text/markdown,application/epub+zip,application/pdf,application/x-mobipocket-ebook,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
         <span class="bk-hint">TXT · MD · EPUB · MOBI · AZW3 · PDF · Word</span>
       </div>
-      <div class="bk-tip">上传的电子书（EPUB / MOBI / AZW3 / PDF / Word）会先自动提取文字、拆出章节再读。文字存在工作台自己的数据里，手机、电脑自动同步；书太大超过同步容量的只留在本机，照样能听。</div>
+      <div class="bk-tip">上传的电子书（EPUB / MOBI / AZW3 / PDF / Word）会先自动提取文字、拆出章节再读。文字存在工作台自己的数据里，手机、电脑自动同步；整本大书（几十万字）的正文会自动分块存到云端，在另一台设备上点开这本书时自动取回，取回后照样能听、自动同步进度。</div>
     </div>
     <div class="bk-listhead">
       <div class="bk-tabs" id="bkTabs">
@@ -389,6 +389,10 @@ var API = (function(){
   }catch(e){ return API_RAW; }
 })();
 var SHARE = 'GHU6CZSJPP';
+/* 大书正文分块存在工作台同款 Supabase 库（workbench_sync 表 id=tsbook.<书id>.000…）：
+   主同步包只带 TS_FD_<书id>='1' 小标记，点开书时按需到这里取回整本 */
+var SB_URL = 'https://vienajheerbsmckfzkzo.supabase.co';
+var SB_ANON = 'sb_publishable_b6t_c2L2j8wB7Vgp9lWGZw_HqHVFQzF';
 var VOICES = [
   {id:'yunxi',    label:'云希 · 男声 · 阳光'},
   {id:'xiaoxiao', label:'晓晓 · 女声 · 温暖'},
@@ -422,6 +426,43 @@ function lsSet(k, v, silent){
 function lsDel(k){
   try{ _rm.call(localStorage, k); }catch(e){}
   notifyParent();
+}
+
+/* ================= 大书正文：云端分块取回 ================= */
+var _fdJobs = {};
+function hasCloudBody(id){
+  if(lsGet('TS_FD_' + id) === '1') return true;
+  var rec = liveIdx().filter(function(x){ return x.id === id; })[0];
+  return !!(rec && rec.cloud === 1);
+}
+function fetchBookBody(id){
+  if(_fdJobs[id]) return _fdJobs[id];
+  var p = fetch(SB_URL + '/rest/v1/workbench_sync?id=like.' + encodeURIComponent('tsbook.' + id + '.*') + '&select=id,payload&order=id.asc', {
+    headers: { 'apikey': SB_ANON, 'Authorization': 'Bearer ' + SB_ANON },
+    cache: 'no-store'
+  }).then(function(r){
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(rows){
+    if(!Array.isArray(rows) || !rows.length) throw new Error('empty');
+    rows.sort(function(a, b){ return String(a.id) < String(b.id) ? -1 : (String(a.id) > String(b.id) ? 1 : 0); });
+    var raw = '';
+    rows.forEach(function(row){
+      var d = row && row.payload && row.payload.d;
+      if(typeof d === 'string') raw += d;
+    });
+    if(!raw) throw new Error('empty');
+    var data;
+    try{ data = JSON.parse(raw); }catch(e){ throw new Error('bad'); }
+    if(!data || !data.chapters || !data.chapters.length) throw new Error('bad');
+    try{ _set.call(localStorage, K_BOOK + id, raw); }
+    catch(e){ throw new Error('quota'); }
+    return data;
+  });
+  _fdJobs[id] = p;
+  var clear = function(){ _fdJobs[id] = null; };
+  p.then(clear, clear);
+  return p;
 }
 
 /* 设备本地偏好（音色 / 语速 / 跟随） */
@@ -1132,6 +1173,7 @@ function renderShelf(){
   var h = [];
   list.forEach(function(b){
     var has = !!lsGet(K_BOOK + b.id), meta;
+    var cloudOnly = !has && hasCloudBody(b.id);
     if(shelfTab === 'done'){
       meta = [b.src || '粘贴', fmtChars(b.chars || 0), (b.nc > 1 ? b.nc + ' 章' : ''), '听完于 ' + fmtDay(b.fin)].filter(Boolean).join(' · ');
     } else {
@@ -1142,10 +1184,10 @@ function renderShelf(){
       }catch(e){}
       meta = [b.src || '粘贴', fmtChars(b.chars || 0), (b.nc > 1 ? b.nc + ' 章' : ''), (pct ? '读到 ' + pct + '%' : '')].filter(Boolean).join(' · ');
     }
-    h.push('<div class="bk-item' + (has ? '' : ' bk-miss') + '" data-id="' + b.id + '">'
+    h.push('<div class="bk-item' + (has || cloudOnly ? '' : ' bk-miss') + '" data-id="' + b.id + '">'
       + '<div class="bk-imain" data-open="' + b.id + '"><div class="bk-iname">' + esc(b.title)
       + (shelfTab === 'done' ? '<span class="bk-fintag">已听完</span>' : '')
-      + (has ? '' : '<span class="bk-imiss">正文未同步</span>') + '</div>'
+      + (has ? '' : (cloudOnly ? '<span class="bk-imiss">在云端 · 点开取回</span>' : '<span class="bk-imiss">正文未同步</span>')) + '</div>'
       + '<div class="bk-imeta">' + esc(meta) + '</div></div>'
       + '<button class="bk-idel" data-del="' + b.id + '">删除</button></div>');
   });
@@ -1175,6 +1217,13 @@ listEl.addEventListener('click', function(e){
       else { idx.push({ id:id, deleted:1, ts:now }); }
       saveIndex(idx);
       lsDel(K_BOOK + id); lsDel(K_POS + id);
+      /* 顺手删掉云端分块行（失败不影响本机删除：墓碑会让所有设备都不再显示/取回这本书） */
+      try{
+        fetch(SB_URL + '/rest/v1/workbench_sync?id=like.' + encodeURIComponent('tsbook.' + id + '.*'), {
+          method: 'DELETE',
+          headers: { 'apikey': SB_ANON, 'Authorization': 'Bearer ' + SB_ANON, 'Prefer': 'return=minimal' }
+        }).catch(function(){});
+      }catch(e){}
       renderShelf();
       toast('已删除《' + (rec ? rec.title : '') + '》', 1800);
     } else {
@@ -1337,6 +1386,19 @@ function openBook(id, startIdx){
   var raw = lsGet(K_BOOK + id);
   if(!raw){
     var rec = liveIdx().filter(function(x){ return x.id === id; })[0];
+    if(rec && hasCloudBody(id)){
+      if(_fdJobs[id]){ toast('这本书的正文正在取回，稍等一下…', 2400); return; }
+      toast('正在从云端取回《' + (rec.title || '这本书') + '》的正文…', 600000);
+      fetchBookBody(id).then(function(){
+        toast('正文已取回，可以听了', 1600);
+        openBook(id, startIdx);
+      }, function(err){
+        var m = String((err && err.message) || err || '');
+        if(m === 'quota') toast('本机存储空间不够放这本书，先删掉几本旧书再试', 3800);
+        else toast('正文取回失败，检查网络后再点一次这本书', 3600);
+      });
+      return;
+    }
     if(rec && rec.cloud === 0) toast('这本文字太长，正文只保存在上传它的那台设备上；在那台设备上打开就能听', 4600);
     else toast('这本书的正文还没同步到这台设备，稍后再试', 3200);
     return;
@@ -1920,7 +1982,7 @@ renderShelf();
 requestAnimationFrame(tickNow);
 
 /* 测试钩子（不影响正常使用） */
-window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, parsePdf:parsePdf, parseMobi:parseMobi, parseDocx:parseDocx, extractDocChapters:extractDocChapters, importFile:importFile, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, finishBook:finishBook, markFinished:markFinished };
+window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, parsePdf:parsePdf, parseMobi:parseMobi, parseDocx:parseDocx, extractDocChapters:extractDocChapters, importFile:importFile, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, finishBook:finishBook, markFinished:markFinished, hasCloudBody:hasCloudBody, fetchBookBody:fetchBookBody };
 })();
 </script>
 </body>

@@ -700,7 +700,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261220d';
+const WB_THIS_VER='20261221a';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -1359,7 +1359,9 @@ async function wbCollectExpanded(){
   }
   /* 听书正文（TS_BOOK_<id>）：和字幕同理，整本正文全塞进同步包会把主包撑爆（2MB 事故同类风险）。
      规则：按书目索引的时间从新到旧往里装，累计不超过 TS_SYNC_MAX 字；装不下的只留本机（照样能听），
-     并在 TS_INDEX_V1 里把该书的 cloud 标成 0，另一台设备书架上会显示「正文未同步」。 */
+     并在 TS_INDEX_V1 里把该书的 cloud 标成 0，另一台设备书架上会显示「正文未同步」。
+     2026-12-21：装不下的正文由 wbTsBooksUp 分块单独存进 workbench_sync 独立行（tsbook.<id>.000…），
+     本机写好 TS_FD_<id>='1' 后，这里的 cloud 标成 1 —— 表示正文在云端（分块通道），另一台设备可按需取回。 */
   try{
     const TS_SYNC_MAX = 150000;
     const bookKeys = Object.keys(o).filter(k=>k.indexOf('TS_BOOK_')===0);
@@ -1381,7 +1383,7 @@ async function wbCollectExpanded(){
       let changed = false;
       idx.forEach(b=>{
         if(!b || !b.id || b.deleted) return;
-        const flag = kept[b.id] ? 1 : 0;
+        const flag = kept[b.id] ? 1 : ((o['TS_FD_'+b.id]==='1' || localStorage.getItem('TS_FD_'+b.id)==='1') ? 1 : 0);
         if(b.cloud !== flag){ b.cloud = flag; changed = true; }
       });
       if(changed) o['TS_INDEX_V1'] = JSON.stringify(idx);
@@ -1443,6 +1445,7 @@ async function wbApply(o){
   }
   if(changed) wbBroadcastReload();
   if(changed) wbImgKick();   /* 数据落地后后台补图：云端有、本机缺的图自动补齐 */
+  if(changed) wbTsKick();    /* 拉取/落地后顺手把本机还没分块上云的听书正文补传 */
 }
 function wbSchedulePush(immediate){
   wbLoadCfg();
@@ -2188,6 +2191,71 @@ function wbImgKick(){
   setTimeout(()=>{ wbImgSyncUp(true).catch(()=>{}); }, 800);
   setTimeout(()=>{ wbImgSyncDown(true).catch(()=>{}); }, 2000);
 }
+/* ===== 听书正文独立分块通道（2026-12-21）=====
+   背景：主同步包对听书正文只装 150,000 字（防 2MB 事故），整本小说（27~56 万字）装不下，
+   以前只能留在上传设备上，另一台设备看到「正文未同步 / 太长」。
+   做法：正文整份 JSON 切成约 15 万字一段，存进 workbench_sync 的独立行
+   （id = tsbook.<书id>.000、001…），一次请求几百 KB，不占主同步包一行；
+   主包只带 TS_FD_<书id>='1' 这个小标记。另一台设备点开这本书时，听书页按标记把各段取回拼回整本。
+   任一段上传失败不写 TS_FD，稍后自动重试；不影响主数据同步。 */
+const WB_TS_PRE='tsbook.', WB_TS_CHUNK=150000;
+let wbTsBusy=false;
+const wbTsTried={};
+function wbTsHeaders(extra){
+  const h={'apikey':WB_SUPABASE_ANON,'Authorization':'Bearer '+WB_SUPABASE_ANON,'Content-Type':'application/json'};
+  if(extra) Object.assign(h, extra);
+  return h;
+}
+async function wbTsUploadOne(id, raw){
+  const n=Math.max(1, Math.ceil(raw.length / WB_TS_CHUNK));
+  const now=new Date().toISOString();
+  for(let i=0;i<n;i++){
+    const part=raw.slice(i*WB_TS_CHUNK, (i+1)*WB_TS_CHUNK);
+    const row={ id:WB_TS_PRE+id+'.'+String(i).padStart(3,'0'), payload:{d:part}, updated_at:now };
+    const r=await fetch(WB_SUPABASE_URL+'/rest/v1/workbench_sync',{
+      method:'POST',
+      headers:wbTsHeaders({'Prefer':'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify(row)
+    });
+    if(!r.ok) throw new Error('HTTP '+r.status);
+  }
+}
+async function wbTsBooksUp(quiet){
+  if(wbTsBusy || !WB_SUPABASE_URL || !WB_SUPABASE_ANON) return 0;
+  wbTsBusy=true; let done=0;
+  try{
+    let idx=[]; try{ idx=JSON.parse(localStorage.getItem('TS_INDEX_V1')||'[]'); }catch(e){}
+    const live={};
+    if(Array.isArray(idx)) idx.forEach(b=>{ if(b && b.id && !b.deleted) live[b.id]=1; });
+    const todo=[];
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(!k || k.indexOf('TS_BOOK_')!==0) continue;
+      const id=k.slice(8);
+      if(!live[id]) continue;
+      if(localStorage.getItem('TS_FD_'+id)==='1') continue;
+      const raw=localStorage.getItem(k);
+      if(raw && raw.length>10) todo.push(id);
+    }
+    for(const id of todo){
+      const t=wbTsTried[id]||0;
+      if(t && Date.now()-t<60000) continue;
+      wbTsTried[id]=Date.now();
+      try{
+        await wbTsUploadOne(id, localStorage.getItem('TS_BOOK_'+id));
+        try{ localStorage.setItem('TS_FD_'+id,'1'); }catch(e){}
+        wbTsTried[id]=0; done++;
+      }catch(e){ console.warn('[ts] 听书正文分块上传失败', id, e && e.message); }
+    }
+    if(done){
+      if(!quiet){ try{ wbToastSoft('听书正文已分块存到云端（'+done+' 本）'); }catch(e){} }
+      try{ wbSchedulePush(true); }catch(e){}
+    }
+  }catch(e){ console.warn('[ts] 听书正文分块通道中断', e); }
+  finally{ wbTsBusy=false; }
+  return done;
+}
+function wbTsKick(){ setTimeout(function(){ try{ wbTsBooksUp(true); }catch(e){} }, 1000); }
 async function wbPullGithub(){
   const token=wbGhToken(); if(!token) return null;
   const f=await wbGhGetFile();
@@ -2273,6 +2341,7 @@ async function wbPush(silent, force){
       const onlyGh = !sbErr && ghErr && wbSbOk===false;  /* 仅用于提示，不影响成功 */
       wbUpdateSyncUI(); if(!silent) wbToast('已同步 ✓ '+fmtHM(new Date()));
       wbImgKick();   /* 主数据已上去，图片走单独小文件通道后台补传（原图不压缩） */
+      wbTsKick();    /* 听书正文（大书）分块补传，同样不占主包 */
     }else{
       const m='同步失败：'+((sbErr&&sbErr.message)||(ghErr&&ghErr.message)||'未知错误');
       if(ghDeferred) wbScheduleGhCatchup();
@@ -2519,6 +2588,7 @@ window.addEventListener('message', e=>{
      旧版没有 wb-food-sync 分支，子页展开好的整包数据被静默丢弃，只能靠 6 秒指纹兜底，
      这是「美食记录改了半天传不上去」的关键一环。 */
   if(e.data.type==='wb-data-changed' || e.data.type==='wb-food-sync'){ wbSchedulePush(); }
+  if(e.data.type==='wb-data-changed'){ wbTsKick(); }   /* 听书页刚存了新书 → 立刻分块上云，不等主包节流 */
   if(e.data.type==='wb-zoom-toggle'){ wbToggleZoom(); }
 });
 async function wbSilentReconnect(){
@@ -2542,6 +2612,7 @@ async function wbSilentReconnect(){
     wbReady=true;                                   /* 连接已确证，放开推送闸门 */
     if(wbPendingPush){ wbPendingPush=false; wbSchedulePush(); }
     wbStartPoll();
+    wbTsKick();       /* 启动连上后检查：本机还有没分块上云的听书正文就补传（老书也覆盖） */
     wbUpdateSyncUI();
   }
 }
