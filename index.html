@@ -700,7 +700,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261221b';
+const WB_THIS_VER='20261222a';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -1281,7 +1281,12 @@ function wbVerWatch(){
     var url=location.href.split('#')[0].split('?')[0]+'?_chk='+Date.now();
     fetch(url,{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){
       var m=t.match(/WB_THIS_VER=['\"]([^'\"]+)['\"]/);
-      if(m && m[1]!==WB_THIS_VER){ location.reload(); }
+      if(m && m[1]!==WB_THIS_VER){
+        /* 正在子页输入时绝不刷新（自动刷新会把输入框里还没存进本机的文字冲掉），等下一轮检测再刷 */
+        var ae=document.activeElement;
+        if(ae && ae.tagName==='IFRAME') return;
+        location.reload();
+      }
     }).catch(function(){});
   }catch(e){}
 }
@@ -1437,7 +1442,13 @@ async function wbApply(o){
       }
       if(cur!==finalV){
         try{ localStorage.setItem(k,finalV); changed=true; }
-        catch(e){ quotaHit=true; console.error('wbApply 配额超限，跳过',k,e); }
+        catch(e){
+          /* 配额满：先清掉可重建的合并基线 wb_merge_shadow 再重试 */
+          try{
+            if(localStorage.getItem('wb_merge_shadow')){ localStorage.removeItem('wb_merge_shadow'); localStorage.setItem(k,finalV); changed=true; }
+            else throw e;
+          }catch(e2){ quotaHit=true; console.error('wbApply 配额超限，跳过',k,e2); }
+        }
       }
     }
   }
@@ -1933,6 +1944,8 @@ document.addEventListener('click',e=>{
 window.addEventListener('message', e=>{ if(e.data && e.data.type==='wb-saved'){
   try{ localStorage.setItem(WB_K_LAST_LOCAL_SAVE, new Date().toISOString()); }catch(e2){}
   const base=e.data.msg||'已保存';
+  /* 子页报告没存进本机（存储满）→ 必须大声提醒，不能当成功 */
+  if(base.indexOf('保存失败')>=0 || base.indexOf('未保存')>=0){ try{ wbToast(base); }catch(e3){} return; }
   /* 保存即反馈真实同步状态，不再只说「已保存」让人以为同步了 */
   /* 子页自己已经有保存反馈了，外壳这里只静默同步，不再弹框打断操作 */
   if(wbSync && wbSync.connected) wbToastSoft(base+'，正在同步云端…');
