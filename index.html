@@ -700,7 +700,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261221a';
+const WB_THIS_VER='20261221b';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -1148,6 +1148,7 @@ function wbSyncDetailText(){
   return s;
 }
 let wbSync=null, wbPushTimer=null, wbPollTimer=null, wbBusy=false;
+let wbPushQueued=false;   /* 忙时来的推送请求先记账，忙完立刻补推（2026-12-21：旧版忙时直接 return，手机打字停在中途的那段再也没推上云端） */
 let wbReady=false, wbPendingPush=false, wbLastPushSig='';
 let wbSbOk=false, wbGhOk=false, wbGhErr='', wbSbErr='';   /* 双通道状态（必须在读取前声明，否则 wbPush/wbUpdateSyncUI 直接 ReferenceError） */
 let wbVerified=false;                          /* 本会话是否已完成一次真实通道验证（未完成前 UI 显示「验证中」而非「不可达」） */
@@ -1455,6 +1456,17 @@ function wbSchedulePush(immediate){
   if(!wbReady){ wbPendingPush=true; return; }
   if(wbPushTimer) clearTimeout(wbPushTimer);
   wbPushTimer=setTimeout(()=>wbPush(true), immediate?0:800);
+}
+/* 忙时被挡下的推送请求：当前推/拉一结束立刻补跑一次（合并所有改动，只补一次就够） */
+function wbFlushPushQueue(){
+  if(!wbPushQueued) return;
+  wbPushQueued=false;
+  try{ wbSchedulePush(true); }catch(e){}
+}
+/* 「立即同步」= 先拉云端并合并落地，再推回云端（真正双向对齐；旧版只推不拉，云端/本机不同步时点它只会说已同步） */
+async function wbSyncNow(){
+  try{ await wbPull(true); }catch(e){}
+  try{ await wbPush(false, true); }catch(e){}
 }
 
 /* ===== 合并策略 v2：三向合并，新增 / 编辑 / 删除 都能双向同步 =====
@@ -2279,7 +2291,9 @@ function wbTryHashToken(){
   }catch(e){ return false; }
 }
 async function wbPush(silent, force){
-  if(!wbSync||wbBusy) return; wbBusy=true;
+  if(!wbSync) return;
+  if(wbBusy){ wbPushQueued=true; return; }   /* 正在推/拉：不能直接丢，记账等它结束后补推 */
+  wbBusy=true;
   try{
     /* 未连接/未完成验证时先真实验证一次，而不是空转返回（旧版点「立即同步」毫无反应的根因之一） */
     if(!wbSync.connected || !wbVerified){ try{ await wbConnect(); }catch(e){} }
@@ -2348,7 +2362,7 @@ async function wbPush(silent, force){
       setLastSyncErr(m); setLastTry(false,m); wbUpdateSyncUI(); if(!silent) wbToast(m); else wbToastSoft(m); wbMarkDisconnected();
     }
   }catch(e){ console.error(e); const m='同步失败：'+(e&&e.message?e.message:e); setLastSyncErr(m); setLastTry(false,m); wbUpdateSyncUI(); if(!silent) wbToast(m); else wbToastSoft(m); wbMarkDisconnected(); }
-  finally{ wbBusy=false; }
+  finally{ wbBusy=false; wbFlushPushQueue(); }
   /* 面板开着就顺手刷新出最新通道状态与报错，免得用户看的是旧画面 */
   try{ const m=document.getElementById('wbSyncModal'); if(m && m.style.display!=='none') wbOpenSync(); }catch(e){}
 }
@@ -2416,7 +2430,7 @@ async function wbPull(force){
       }
     }
   }catch(e){ console.error(e); }
-  finally{ wbBusy=false; }
+  finally{ wbBusy=false; wbFlushPushQueue(); }
 }
 function wbStartPoll(){
   if(wbPollTimer) clearInterval(wbPollTimer);
@@ -2572,7 +2586,7 @@ function wbOpenSync(){
     +'<div style="margin:0 0 10px;font-size:12px;color:#7a6f60;line-height:1.6">'+wbSyncDetailText()+'</div>'
     + wbSelfCheckHTML()
     +'<div style="display:flex;gap:10px;flex-wrap:wrap">'
-    +'<button onclick="wbPush();" style="background:#b8714e;color:#fff;border:0;padding:9px 16px;border-radius:9px;cursor:pointer">立即同步</button>'
+    +'<button onclick="wbSyncNow();" style="background:#b8714e;color:#fff;border:0;padding:9px 16px;border-radius:9px;cursor:pointer">立即同步</button>'
     +'<button onclick="wbPull(true);" style="background:#efe7da;color:#2c241b;border:0;padding:9px 16px;border-radius:9px;cursor:pointer">拉取</button>'
     + (wbSync.connected?'<button onclick="wbDisconnect()" style="background:#e8d9cf;color:#a23;border:0;padding:9px 16px;border-radius:9px;cursor:pointer">断开</button>':'')
     +'</div>'
