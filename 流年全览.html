@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>流年全览</title>
+<style>
+  :root{
+    --bg:#f7f4ee; --card:#fffdf9; --ink:#3a3631; --sub:#8a837a;
+    --line:#ece5da; --accent:#b8714e; --accent2:#5b8c7b; --mark:#f0e3d6;
+    --noted:#3f9d6b; --bad:#c0392b; --warn:#d9822b;
+    --fire:#c0392b; --earth:#b8714e; --wood:#5b8c7b; --metal:#8a837a; --water:#4a6fa5;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    line-height:1.5; padding:16px 10px 56px; -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1080px; margin:0 auto;}
+  .head{padding:14px 16px; background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:14px;}
+  .head h1{font-size:17px; margin:0 0 4px; letter-spacing:1px; color:var(--accent);}
+  .head .sub{font-size:12px; color:var(--sub); line-height:1.75;}
+  .head .legend{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;}
+  .head .lg{font-size:11.5px; color:var(--sub); padding:3px 9px; border:1px solid var(--line); border-radius:12px; background:#fff;}
+  .filter{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;}
+  .filter button{border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:16px;
+    padding:6px 14px; font-size:13px; cursor:pointer; font-family:inherit; transition:.14s;}
+  .filter button:hover{border-color:var(--accent); color:var(--accent);}
+  .filter button.on{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .dy-group{margin-bottom:16px;}
+  .dy-title{display:flex; align-items:center; gap:8px; padding:7px 12px; background:var(--mark);
+    border-radius:9px; font-size:13px; font-weight:600; color:var(--accent); margin-bottom:6px; letter-spacing:.5px;}
+  .dy-title .dygz{color:var(--ink); font-weight:700;}
+  .row{display:grid; grid-template-columns: 48px 52px 52px 1fr 96px 92px; gap:8px; align-items:center;
+    padding:7px 10px; border-bottom:1px solid var(--line); background:var(--card); font-size:13px; transition:.1s;}
+  .row:hover{background:var(--mark);}
+  .row .y{font-weight:700; font-variant-numeric:tabular-nums;}
+  .row .gz{font-weight:700; letter-spacing:1px;}
+  .row .ss{font-size:11.5px; color:var(--sub);}
+  .row .mid{display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;}
+  .row .wx{display:inline-flex; align-items:center; gap:3px;}
+  .row .wx .d{width:13px; height:13px; border-radius:4px; display:inline-block;}
+  .row .rel{font-size:12px; color:var(--sub); white-space:nowrap;}
+  .row .xi{font-size:12px; font-weight:600; white-space:nowrap;}
+  .xi-ji{color:var(--bad);} .xi-ping{color:var(--sub);} .xi-xi{color:var(--noted);}
+  .row .body{font-size:11px; color:var(--warn); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .row.now{outline:2px solid var(--accent); outline-offset:-2px; border-radius:6px; background:var(--mark);}
+  @media (max-width:640px){
+    body{padding:12px 6px 56px;}
+    .row{grid-template-columns: 42px 48px 1fr 74px; padding:7px 6px; gap:4px;}
+    .row .ss{display:none;}
+    .row .body{grid-column:2/5; font-size:10.5px;}
+    .row .xi{font-size:11px;}
+  }
+  .foot{margin-top:18px; font-size:11px; color:var(--sub); text-align:center; line-height:1.8;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>流年全览 · 1992—2100</h1>
+    <div class="sub">盘：<b>壬申 壬子 癸酉 己未 · 女命</b>（癸水日主，子月，水旺）<br>
+    用神 <b style="color:var(--fire)">火</b>（财）·<b style="color:var(--earth)">土</b>（官杀）｜忌神 <b style="color:var(--water)">水</b>（比劫）·<b style="color:var(--metal)">金</b>（印）｜<b style="color:var(--wood)">木</b>（食伤）中性泄</div>
+    <div class="legend">
+      <span class="lg">五行：<b style="color:var(--fire)">火</b> <b style="color:var(--earth)">土</b> <b style="color:var(--wood)">木</b> <b style="color:var(--metal)">金</b> <b style="color:var(--water)">水</b></span>
+      <span class="lg">⚠ 仅<span style="color:var(--warn)">冲克动荡</span>年份标注身体（心=火 脾=土 肺=金 肝=木）</span>
+    </div>
+  </div>
+  <div class="filter" id="filter">
+    <button data-f="all" class="on">全部</button>
+    <button data-f="xi">喜（用神动）</button>
+    <button data-f="ping">平</button>
+    <button data-f="ji">忌（忌神动）</button>
+    <button data-f="body">仅看身体提示</button>
+  </div>
+  <div id="list"></div>
+  <div class="foot">喜忌=引动用神/忌神的方向，非吉凶判决；身体提示为五行对应，非医学诊断。<br>健康看医生 · 大运按现成排盘（女命顺排，起运 5 岁 5 月）· 云泽八步读盘</div>
+</div>
+<script>
+const DATA = [{"y": 1992, "gz": "壬申", "tg": "壬", "dz": "申", "tw": "水", "dw": "金", "ss": "劫财", "rel": "金生水", "xi": "忌神齐动", "body": "肺·肾", "dy": "小运"}, {"y": 1993, "gz": "癸酉", "tg": "癸", "dz": "酉", "tw": "水", "dw": "金", "ss": "比肩", "rel": "金生水", "xi": "忌神齐动", "body": "肺·肾", "dy": "小运"}, {"y": 1994, "gz": "甲戌", "tg": "甲", "dz": "戌", "tw": "木", "dw": "土", "ss": "伤官", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "小运"}, {"y": 1995, "gz": "乙亥", "tg": "乙", "dz": "亥", "tw": "木", "dw": "水", "ss": "食神", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "小运"}, {"y": 1996, "gz": "丙子", "tg": "丙", "dz": "子", "tw": "火", "dw": "水", "ss": "正财", "rel": "水克火", "xi": "平·泄耗相抵", "body": "心", "dy": "小运"}, {"y": 1997, "gz": "丁丑", "tg": "丁", "dz": "丑", "tw": "火", "dw": "土", "ss": "偏财", "rel": "火生土", "xi": "平·泄耗相抵", "body": "脾", "dy": "小运"}, {"y": 1998, "gz": "戊寅", "tg": "戊", "dz": "寅", "tw": "土", "dw": "木", "ss": "正官", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "辛亥"}, {"y": 1999, "gz": "己卯", "tg": "己", "dz": "卯", "tw": "土", "dw": "木", "ss": "七杀", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "辛亥"}, {"y": 2000, "gz": "庚辰", "tg": "庚", "dz": "辰", "tw": "金", "dw": "土", "ss": "正印", "rel": "土生金", "xi": "忌神齐动", "body": "脾", "dy": "辛亥"}, {"y": 2001, "gz": "辛巳", "tg": "辛", "dz": "巳", "tw": "金", "dw": "火", "ss": "偏印", "rel": "火克金", "xi": "喜中带忌", "body": "", "dy": "辛亥"}, {"y": 2002, "gz": "壬午", "tg": "壬", "dz": "午", "tw": "水", "dw": "火", "ss": "劫财", "rel": "水克火", "xi": "平·泄耗相抵", "body": "心", "dy": "辛亥"}, {"y": 2003, "gz": "癸未", "tg": "癸", "dz": "未", "tw": "水", "dw": "土", "ss": "比肩", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "辛亥"}, {"y": 2004, "gz": "甲申", "tg": "甲", "dz": "申", "tw": "木", "dw": "金", "ss": "伤官", "rel": "金克木", "xi": "偏忌", "body": "肺", "dy": "辛亥"}, {"y": 2005, "gz": "乙酉", "tg": "乙", "dz": "酉", "tw": "木", "dw": "金", "ss": "食神", "rel": "金克木", "xi": "偏忌", "body": "肺", "dy": "辛亥"}, {"y": 2006, "gz": "丙戌", "tg": "丙", "dz": "戌", "tw": "火", "dw": "土", "ss": "正财", "rel": "火生土", "xi": "用神齐动", "body": "", "dy": "辛亥"}, {"y": 2007, "gz": "丁亥", "tg": "丁", "dz": "亥", "tw": "火", "dw": "水", "ss": "偏财", "rel": "水克火", "xi": "平·泄耗相抵", "body": "心", "dy": "辛亥"}, {"y": 2008, "gz": "戊子", "tg": "戊", "dz": "子", "tw": "土", "dw": "水", "ss": "正官", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "庚戌"}, {"y": 2009, "gz": "己丑", "tg": "己", "dz": "丑", "tw": "土", "dw": "土", "ss": "七杀", "rel": "土土同气", "xi": "平·泄耗相抵", "body": "脾", "dy": "庚戌"}, {"y": 2010, "gz": "庚寅", "tg": "庚", "dz": "寅", "tw": "金", "dw": "木", "ss": "正印", "rel": "金克木", "xi": "偏忌", "body": "", "dy": "庚戌"}, {"y": 2011, "gz": "辛卯", "tg": "辛", "dz": "卯", "tw": "金", "dw": "木", "ss": "偏印", "rel": "金克木", "xi": "偏忌", "body": "", "dy": "庚戌"}, {"y": 2012, "gz": "壬辰", "tg": "壬", "dz": "辰", "tw": "水", "dw": "土", "ss": "劫财", "rel": "土克水", "xi": "忌神齐动", "body": "脾·肾", "dy": "庚戌"}, {"y": 2013, "gz": "癸巳", "tg": "癸", "dz": "巳", "tw": "水", "dw": "火", "ss": "比肩", "rel": "水克火", "xi": "喜中带忌", "body": "心", "dy": "庚戌"}, {"y": 2014, "gz": "甲午", "tg": "甲", "dz": "午", "tw": "木", "dw": "火", "ss": "伤官", "rel": "木生火", "xi": "偏喜", "body": "心", "dy": "庚戌"}, {"y": 2015, "gz": "乙未", "tg": "乙", "dz": "未", "tw": "木", "dw": "土", "ss": "食神", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "庚戌"}, {"y": 2016, "gz": "丙申", "tg": "丙", "dz": "申", "tw": "火", "dw": "金", "ss": "正财", "rel": "火克金", "xi": "平·泄耗相抵", "body": "肺", "dy": "庚戌"}, {"y": 2017, "gz": "丁酉", "tg": "丁", "dz": "酉", "tw": "火", "dw": "金", "ss": "偏财", "rel": "火克金", "xi": "平·泄耗相抵", "body": "肺", "dy": "庚戌"}, {"y": 2018, "gz": "戊戌", "tg": "戊", "dz": "戌", "tw": "土", "dw": "土", "ss": "正官", "rel": "土土同气", "xi": "用神齐动", "body": "", "dy": "己酉"}, {"y": 2019, "gz": "己亥", "tg": "己", "dz": "亥", "tw": "土", "dw": "水", "ss": "七杀", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "己酉"}, {"y": 2020, "gz": "庚子", "tg": "庚", "dz": "子", "tw": "金", "dw": "水", "ss": "正印", "rel": "金生水", "xi": "忌神齐动", "body": "肾", "dy": "己酉"}, {"y": 2021, "gz": "辛丑", "tg": "辛", "dz": "丑", "tw": "金", "dw": "土", "ss": "偏印", "rel": "土生金", "xi": "忌神齐动", "body": "脾", "dy": "己酉"}, {"y": 2022, "gz": "壬寅", "tg": "壬", "dz": "寅", "tw": "水", "dw": "木", "ss": "劫财", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "己酉"}, {"y": 2023, "gz": "癸卯", "tg": "癸", "dz": "卯", "tw": "水", "dw": "木", "ss": "比肩", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "己酉"}, {"y": 2024, "gz": "甲辰", "tg": "甲", "dz": "辰", "tw": "木", "dw": "土", "ss": "伤官", "rel": "木克土", "xi": "偏忌", "body": "脾", "dy": "己酉"}, {"y": 2025, "gz": "乙巳", "tg": "乙", "dz": "巳", "tw": "木", "dw": "火", "ss": "食神", "rel": "木生火", "xi": "喜中带绊", "body": "", "dy": "己酉"}, {"y": 2026, "gz": "丙午", "tg": "丙", "dz": "午", "tw": "火", "dw": "火", "ss": "正财", "rel": "火火同气", "xi": "用神齐动·带冲战", "body": "心", "dy": "己酉"}, {"y": 2027, "gz": "丁未", "tg": "丁", "dz": "未", "tw": "火", "dw": "土", "ss": "偏财", "rel": "火生土", "xi": "用神齐动", "body": "", "dy": "己酉"}, {"y": 2028, "gz": "戊申", "tg": "戊", "dz": "申", "tw": "土", "dw": "金", "ss": "正官", "rel": "土生金", "xi": "平·泄耗相抵", "body": "肺", "dy": "戊申"}, {"y": 2029, "gz": "己酉", "tg": "己", "dz": "酉", "tw": "土", "dw": "金", "ss": "七杀", "rel": "土生金", "xi": "平·泄耗相抵", "body": "肺", "dy": "戊申"}, {"y": 2030, "gz": "庚戌", "tg": "庚", "dz": "戌", "tw": "金", "dw": "土", "ss": "正印", "rel": "土生金", "xi": "平·泄耗相抵", "body": "", "dy": "戊申"}, {"y": 2031, "gz": "辛亥", "tg": "辛", "dz": "亥", "tw": "金", "dw": "水", "ss": "偏印", "rel": "金生水", "xi": "忌神齐动", "body": "肾", "dy": "戊申"}, {"y": 2032, "gz": "壬子", "tg": "壬", "dz": "子", "tw": "水", "dw": "水", "ss": "劫财", "rel": "水水同气", "xi": "忌神齐动", "body": "肾", "dy": "戊申"}, {"y": 2033, "gz": "癸丑", "tg": "癸", "dz": "丑", "tw": "水", "dw": "土", "ss": "比肩", "rel": "土克水", "xi": "忌神齐动", "body": "脾·肾", "dy": "戊申"}, {"y": 2034, "gz": "甲寅", "tg": "甲", "dz": "寅", "tw": "木", "dw": "木", "ss": "伤官", "rel": "木木同气", "xi": "平·泄耗相抵", "body": "", "dy": "戊申"}, {"y": 2035, "gz": "乙卯", "tg": "乙", "dz": "卯", "tw": "木", "dw": "木", "ss": "食神", "rel": "木木同气", "xi": "平·泄耗相抵", "body": "", "dy": "戊申"}, {"y": 2036, "gz": "丙辰", "tg": "丙", "dz": "辰", "tw": "火", "dw": "土", "ss": "正财", "rel": "火生土", "xi": "平·泄耗相抵", "body": "脾", "dy": "戊申"}, {"y": 2037, "gz": "丁巳", "tg": "丁", "dz": "巳", "tw": "火", "dw": "火", "ss": "偏财", "rel": "火火同气", "xi": "用神齐动", "body": "", "dy": "戊申"}, {"y": 2038, "gz": "戊午", "tg": "戊", "dz": "午", "tw": "土", "dw": "火", "ss": "正官", "rel": "火生土", "xi": "用神齐动", "body": "心", "dy": "丁未"}, {"y": 2039, "gz": "己未", "tg": "己", "dz": "未", "tw": "土", "dw": "土", "ss": "七杀", "rel": "土土同气", "xi": "用神齐动", "body": "", "dy": "丁未"}, {"y": 2040, "gz": "庚申", "tg": "庚", "dz": "申", "tw": "金", "dw": "金", "ss": "正印", "rel": "金金同气", "xi": "忌神齐动", "body": "肺", "dy": "丁未"}, {"y": 2041, "gz": "辛酉", "tg": "辛", "dz": "酉", "tw": "金", "dw": "金", "ss": "偏印", "rel": "金金同气", "xi": "忌神齐动", "body": "肺", "dy": "丁未"}, {"y": 2042, "gz": "壬戌", "tg": "壬", "dz": "戌", "tw": "水", "dw": "土", "ss": "劫财", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "丁未"}, {"y": 2043, "gz": "癸亥", "tg": "癸", "dz": "亥", "tw": "水", "dw": "水", "ss": "比肩", "rel": "水水同气", "xi": "忌神齐动", "body": "肾", "dy": "丁未"}, {"y": 2044, "gz": "甲子", "tg": "甲", "dz": "子", "tw": "木", "dw": "水", "ss": "伤官", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "丁未"}, {"y": 2045, "gz": "乙丑", "tg": "乙", "dz": "丑", "tw": "木", "dw": "土", "ss": "食神", "rel": "木克土", "xi": "偏忌", "body": "脾", "dy": "丁未"}, {"y": 2046, "gz": "丙寅", "tg": "丙", "dz": "寅", "tw": "火", "dw": "木", "ss": "正财", "rel": "木生火", "xi": "偏喜", "body": "", "dy": "丁未"}, {"y": 2047, "gz": "丁卯", "tg": "丁", "dz": "卯", "tw": "火", "dw": "木", "ss": "偏财", "rel": "木生火", "xi": "偏喜", "body": "", "dy": "丁未"}, {"y": 2048, "gz": "戊辰", "tg": "戊", "dz": "辰", "tw": "土", "dw": "土", "ss": "正官", "rel": "土土同气", "xi": "平·泄耗相抵", "body": "脾", "dy": "丙午"}, {"y": 2049, "gz": "己巳", "tg": "己", "dz": "巳", "tw": "土", "dw": "火", "ss": "七杀", "rel": "火生土", "xi": "用神齐动", "body": "", "dy": "丙午"}, {"y": 2050, "gz": "庚午", "tg": "庚", "dz": "午", "tw": "金", "dw": "火", "ss": "正印", "rel": "火克金", "xi": "平·泄耗相抵", "body": "心", "dy": "丙午"}, {"y": 2051, "gz": "辛未", "tg": "辛", "dz": "未", "tw": "金", "dw": "土", "ss": "偏印", "rel": "土生金", "xi": "平·泄耗相抵", "body": "", "dy": "丙午"}, {"y": 2052, "gz": "壬申", "tg": "壬", "dz": "申", "tw": "水", "dw": "金", "ss": "劫财", "rel": "金生水", "xi": "忌神齐动", "body": "肺·肾", "dy": "丙午"}, {"y": 2053, "gz": "癸酉", "tg": "癸", "dz": "酉", "tw": "水", "dw": "金", "ss": "比肩", "rel": "金生水", "xi": "忌神齐动", "body": "肺·肾", "dy": "丙午"}, {"y": 2054, "gz": "甲戌", "tg": "甲", "dz": "戌", "tw": "木", "dw": "土", "ss": "伤官", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "丙午"}, {"y": 2055, "gz": "乙亥", "tg": "乙", "dz": "亥", "tw": "木", "dw": "水", "ss": "食神", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "丙午"}, {"y": 2056, "gz": "丙子", "tg": "丙", "dz": "子", "tw": "火", "dw": "水", "ss": "正财", "rel": "水克火", "xi": "平·泄耗相抵", "body": "心", "dy": "丙午"}, {"y": 2057, "gz": "丁丑", "tg": "丁", "dz": "丑", "tw": "火", "dw": "土", "ss": "偏财", "rel": "火生土", "xi": "平·泄耗相抵", "body": "脾", "dy": "丙午"}, {"y": 2058, "gz": "戊寅", "tg": "戊", "dz": "寅", "tw": "土", "dw": "木", "ss": "正官", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "乙巳"}, {"y": 2059, "gz": "己卯", "tg": "己", "dz": "卯", "tw": "土", "dw": "木", "ss": "七杀", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "乙巳"}, {"y": 2060, "gz": "庚辰", "tg": "庚", "dz": "辰", "tw": "金", "dw": "土", "ss": "正印", "rel": "土生金", "xi": "忌神齐动", "body": "脾", "dy": "乙巳"}, {"y": 2061, "gz": "辛巳", "tg": "辛", "dz": "巳", "tw": "金", "dw": "火", "ss": "偏印", "rel": "火克金", "xi": "喜中带忌", "body": "", "dy": "乙巳"}, {"y": 2062, "gz": "壬午", "tg": "壬", "dz": "午", "tw": "水", "dw": "火", "ss": "劫财", "rel": "水克火", "xi": "平·泄耗相抵", "body": "心", "dy": "乙巳"}, {"y": 2063, "gz": "癸未", "tg": "癸", "dz": "未", "tw": "水", "dw": "土", "ss": "比肩", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "乙巳"}, {"y": 2064, "gz": "甲申", "tg": "甲", "dz": "申", "tw": "木", "dw": "金", "ss": "伤官", "rel": "金克木", "xi": "偏忌", "body": "肺", "dy": "乙巳"}, {"y": 2065, "gz": "乙酉", "tg": "乙", "dz": "酉", "tw": "木", "dw": "金", "ss": "食神", "rel": "金克木", "xi": "偏忌", "body": "肺", "dy": "乙巳"}, {"y": 2066, "gz": "丙戌", "tg": "丙", "dz": "戌", "tw": "火", "dw": "土", "ss": "正财", "rel": "火生土", "xi": "用神齐动", "body": "", "dy": "乙巳"}, {"y": 2067, "gz": "丁亥", "tg": "丁", "dz": "亥", "tw": "火", "dw": "水", "ss": "偏财", "rel": "水克火", "xi": "平·泄耗相抵", "body": "心", "dy": "乙巳"}, {"y": 2068, "gz": "戊子", "tg": "戊", "dz": "子", "tw": "土", "dw": "水", "ss": "正官", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "甲辰"}, {"y": 2069, "gz": "己丑", "tg": "己", "dz": "丑", "tw": "土", "dw": "土", "ss": "七杀", "rel": "土土同气", "xi": "平·泄耗相抵", "body": "脾", "dy": "甲辰"}, {"y": 2070, "gz": "庚寅", "tg": "庚", "dz": "寅", "tw": "金", "dw": "木", "ss": "正印", "rel": "金克木", "xi": "偏忌", "body": "", "dy": "甲辰"}, {"y": 2071, "gz": "辛卯", "tg": "辛", "dz": "卯", "tw": "金", "dw": "木", "ss": "偏印", "rel": "金克木", "xi": "偏忌", "body": "", "dy": "甲辰"}, {"y": 2072, "gz": "壬辰", "tg": "壬", "dz": "辰", "tw": "水", "dw": "土", "ss": "劫财", "rel": "土克水", "xi": "忌神齐动", "body": "脾·肾", "dy": "甲辰"}, {"y": 2073, "gz": "癸巳", "tg": "癸", "dz": "巳", "tw": "水", "dw": "火", "ss": "比肩", "rel": "水克火", "xi": "喜中带忌", "body": "心", "dy": "甲辰"}, {"y": 2074, "gz": "甲午", "tg": "甲", "dz": "午", "tw": "木", "dw": "火", "ss": "伤官", "rel": "木生火", "xi": "偏喜", "body": "心", "dy": "甲辰"}, {"y": 2075, "gz": "乙未", "tg": "乙", "dz": "未", "tw": "木", "dw": "土", "ss": "食神", "rel": "木克土", "xi": "偏喜", "body": "", "dy": "甲辰"}, {"y": 2076, "gz": "丙申", "tg": "丙", "dz": "申", "tw": "火", "dw": "金", "ss": "正财", "rel": "火克金", "xi": "平·泄耗相抵", "body": "肺", "dy": "甲辰"}, {"y": 2077, "gz": "丁酉", "tg": "丁", "dz": "酉", "tw": "火", "dw": "金", "ss": "偏财", "rel": "火克金", "xi": "平·泄耗相抵", "body": "肺", "dy": "甲辰"}, {"y": 2078, "gz": "戊戌", "tg": "戊", "dz": "戌", "tw": "土", "dw": "土", "ss": "正官", "rel": "土土同气", "xi": "用神齐动", "body": "", "dy": "癸卯"}, {"y": 2079, "gz": "己亥", "tg": "己", "dz": "亥", "tw": "土", "dw": "水", "ss": "七杀", "rel": "土克水", "xi": "平·泄耗相抵", "body": "", "dy": "癸卯"}, {"y": 2080, "gz": "庚子", "tg": "庚", "dz": "子", "tw": "金", "dw": "水", "ss": "正印", "rel": "金生水", "xi": "忌神齐动", "body": "肾", "dy": "癸卯"}, {"y": 2081, "gz": "辛丑", "tg": "辛", "dz": "丑", "tw": "金", "dw": "土", "ss": "偏印", "rel": "土生金", "xi": "忌神齐动", "body": "脾", "dy": "癸卯"}, {"y": 2082, "gz": "壬寅", "tg": "壬", "dz": "寅", "tw": "水", "dw": "木", "ss": "劫财", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "癸卯"}, {"y": 2083, "gz": "癸卯", "tg": "癸", "dz": "卯", "tw": "水", "dw": "木", "ss": "比肩", "rel": "水生木", "xi": "偏忌", "body": "", "dy": "癸卯"}, {"y": 2084, "gz": "甲辰", "tg": "甲", "dz": "辰", "tw": "木", "dw": "土", "ss": "伤官", "rel": "木克土", "xi": "偏忌", "body": "脾", "dy": "癸卯"}, {"y": 2085, "gz": "乙巳", "tg": "乙", "dz": "巳", "tw": "木", "dw": "火", "ss": "食神", "rel": "木生火", "xi": "喜中带绊", "body": "", "dy": "癸卯"}, {"y": 2086, "gz": "丙午", "tg": "丙", "dz": "午", "tw": "火", "dw": "火", "ss": "正财", "rel": "火火同气", "xi": "用神齐动", "body": "心", "dy": "癸卯"}, {"y": 2087, "gz": "丁未", "tg": "丁", "dz": "未", "tw": "火", "dw": "土", "ss": "偏财", "rel": "火生土", "xi": "用神齐动", "body": "", "dy": "癸卯"}, {"y": 2088, "gz": "戊申", "tg": "戊", "dz": "申", "tw": "土", "dw": "金", "ss": "正官", "rel": "土生金", "xi": "平·泄耗相抵", "body": "肺", "dy": "壬寅"}, {"y": 2089, "gz": "己酉", "tg": "己", "dz": "酉", "tw": "土", "dw": "金", "ss": "七杀", "rel": "土生金", "xi": "平·泄耗相抵", "body": "肺", "dy": "壬寅"}, {"y": 2090, "gz": "庚戌", "tg": "庚", "dz": "戌", "tw": "金", "dw": "土", "ss": "正印", "rel": "土生金", "xi": "平·泄耗相抵", "body": "", "dy": "壬寅"}, {"y": 2091, "gz": "辛亥", "tg": "辛", "dz": "亥", "tw": "金", "dw": "水", "ss": "偏印", "rel": "金生水", "xi": "忌神齐动", "body": "肾", "dy": "壬寅"}, {"y": 2092, "gz": "壬子", "tg": "壬", "dz": "子", "tw": "水", "dw": "水", "ss": "劫财", "rel": "水水同气", "xi": "忌神齐动", "body": "肾", "dy": "壬寅"}, {"y": 2093, "gz": "癸丑", "tg": "癸", "dz": "丑", "tw": "水", "dw": "土", "ss": "比肩", "rel": "土克水", "xi": "忌神齐动", "body": "脾·肾", "dy": "壬寅"}, {"y": 2094, "gz": "甲寅", "tg": "甲", "dz": "寅", "tw": "木", "dw": "木", "ss": "伤官", "rel": "木木同气", "xi": "平·泄耗相抵", "body": "", "dy": "壬寅"}, {"y": 2095, "gz": "乙卯", "tg": "乙", "dz": "卯", "tw": "木", "dw": "木", "ss": "食神", "rel": "木木同气", "xi": "平·泄耗相抵", "body": "", "dy": "壬寅"}, {"y": 2096, "gz": "丙辰", "tg": "丙", "dz": "辰", "tw": "火", "dw": "土", "ss": "正财", "rel": "火生土", "xi": "平·泄耗相抵", "body": "脾", "dy": "壬寅"}, {"y": 2097, "gz": "丁巳", "tg": "丁", "dz": "巳", "tw": "火", "dw": "火", "ss": "偏财", "rel": "火火同气", "xi": "用神齐动", "body": "", "dy": "壬寅"}, {"y": 2098, "gz": "戊午", "tg": "戊", "dz": "午", "tw": "土", "dw": "火", "ss": "正官", "rel": "火生土", "xi": "用神齐动", "body": "心", "dy": "辛丑"}, {"y": 2099, "gz": "己未", "tg": "己", "dz": "未", "tw": "土", "dw": "土", "ss": "七杀", "rel": "土土同气", "xi": "用神齐动", "body": "", "dy": "辛丑"}, {"y": 2100, "gz": "庚申", "tg": "庚", "dz": "申", "tw": "金", "dw": "金", "ss": "正印", "rel": "金金同气", "xi": "忌神齐动", "body": "肺", "dy": "辛丑"}];
+const WXC = {木:'var(--wood)',火:'var(--fire)',土:'var(--earth)',金:'var(--metal)',水:'var(--water)'};
+const TODAY_YEAR = new Date().getFullYear();
+let filter = 'all';
+function xiClass(xi){
+  if(xi.indexOf('喜')>=0 || xi.indexOf('用神')>=0) return 'xi-xi';
+  if(xi.indexOf('忌')>=0) return 'xi-ji';
+  return 'xi-ping';
+}
+function wxDot(w){ return '<span class="wx"><span class="d" style="background:'+WXC[w]+'"></span>'+w+'</span>'; }
+function rowHtml(r){
+  const body = r.body ? '<div class="body">⚠ '+r.body+'</div>' : '<div></div>';
+  const now = (r.y===TODAY_YEAR) ? ' now' : '';
+  return '<div class="row'+now+'">'
+    + '<div class="y">'+r.y+'</div>'
+    + '<div class="gz">'+r.gz+'</div>'
+    + '<div class="ss">'+r.ss+'</div>'
+    + '<div class="mid">'+wxDot(r.tw)+'·'+wxDot(r.dw)+'<span class="rel">'+r.rel+'</span></div>'
+    + '<div class="xi '+xiClass(r.xi)+'">'+r.xi+'</div>'
+    + body + '</div>';
+}
+function render(){
+  const list = document.getElementById('list');
+  const groups = {};
+  DATA.forEach(r=>{ (groups[r.dy]=groups[r.dy]||[]).push(r); });
+  let html = '';
+  const order = ['小运','辛亥','庚戌','己酉','戊申','丁未','丙午','乙巳','甲辰','癸卯','壬寅','辛丑'];
+  order.forEach(dy=>{
+    const arr = (groups[dy]||[]).filter(r=>{
+      if(filter==='all') return true;
+      if(filter==='body') return !!r.body;
+      if(filter==='xi') return r.xi.indexOf('喜')>=0 || r.xi.indexOf('用神')>=0;
+      if(filter==='ji') return r.xi.indexOf('忌')>=0;
+      if(filter==='ping') return r.xi.indexOf('平')>=0;
+      return true;
+    });
+    if(!arr.length) return;
+    html += '<div class="dy-group"><div class="dy-title">大运 <span class="dygz">'+dy+'</span> <span style="font-weight:400;color:var(--sub)">'+arr[0].y+'-'+arr[arr.length-1].y+'</span></div>';
+    arr.forEach(r=>{ html += rowHtml(r); });
+    html += '</div>';
+  });
+  list.innerHTML = html;
+}
+document.getElementById('filter').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll('#filter button').forEach(x=>x.classList.toggle('on', x===b));
+  render();
+});
+render();
+</script>
+</body>
+</html>
