@@ -1,0 +1,1864 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>格式转换</title>
+<style>
+:root{
+  --fc-paper:#f7f4ee; --fc-paper2:#fffdf9; --fc-ink:#2f2a24; --fc-ink2:#5d564c; --fc-ink3:#8f877b;
+  --fc-line:#e4dccf; --fc-line2:#efe8db; --fc-brand:#b8714e; --fc-brand2:#d19a72;
+  --fc-soft:#f4e8dd; --fc-ok:#3f7d54; --fc-bad:#bf4a34;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--fc-paper); color:var(--fc-ink); font-size:15px; line-height:1.75;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  padding:0 0 44px;
+}
+html.fc-popen,html.fc-popen body{overflow:hidden}
+button{font-family:inherit}
+.fc-wrap{width:100%;padding:14px 18px 10px;}
+@media(min-width:900px){ .fc-wrap{padding:16px 28px 12px;} }
+
+/* ── 顶条 ── */
+.fc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.fc-head h1{font-size:20px;font-weight:600;letter-spacing:.06em;margin:0 0 4px;line-height:1.4}
+.fc-sub{font-size:12.5px;color:var(--fc-ink3);line-height:1.65;margin:0;border-left:3px solid var(--fc-brand2);padding-left:9px;letter-spacing:.02em;max-width:680px}
+.fc-badge{flex:0 0 auto;font-size:11.5px;color:#8d4e2f;background:var(--fc-soft);border:1px solid #e7d3c2;border-radius:999px;padding:4px 11px;letter-spacing:.04em;white-space:nowrap}
+
+/* ── 三段切换 ── */
+.fc-seg{display:flex;gap:8px;margin:0 0 12px}
+.fc-segbtn{
+  flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:9px 8px 8px;border:1px solid var(--fc-line);border-radius:12px;background:var(--fc-paper2);
+  color:var(--fc-ink2);cursor:pointer;transition:.16s;line-height:1.35;
+}
+.fc-segbtn b{font-size:14px;font-weight:600;letter-spacing:.03em}
+.fc-segbtn span{font-size:10.5px;color:var(--fc-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fc-segbtn:hover{border-color:var(--fc-brand2);color:var(--fc-brand)}
+.fc-segbtn.on{background:var(--fc-soft);border-color:var(--fc-brand2);color:#7f4628;box-shadow:inset 0 0 0 1px rgba(184,113,78,.18)}
+.fc-segbtn.on span{color:#9a6a4c}
+
+.fc-sec{display:none}
+.fc-sec.on{display:block}
+
+/* ── 拖放卡 ── */
+.fc-card{background:var(--fc-paper2);border:1px solid var(--fc-line);border-radius:14px;box-shadow:0 1px 3px rgba(120,95,70,.05)}
+.fc-drop{
+  position:relative;border:1.5px dashed #d7c6af;background:#fdfaf3;border-radius:14px;
+  padding:24px 16px 22px;text-align:center;cursor:pointer;transition:.16s;user-select:none;
+}
+.fc-drop:hover,.fc-drop.over{border-color:var(--fc-brand);background:#fbf2e6}
+.fc-drop.over{transform:translateY(-1px)}
+.fc-dropt{font-size:15px;color:var(--fc-ink2)}
+.fc-dropt .fc-link{color:var(--fc-brand);border-bottom:1px dashed var(--fc-brand2);margin-left:4px;padding-bottom:1px}
+.fc-droph{font-size:12px;color:var(--fc-ink3);margin-top:6px;line-height:1.7}
+.fc-file{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0}
+
+/* ── 选项卡 ── */
+.fc-opts{margin-top:10px;padding:8px 16px 9px}
+.fc-optline{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:6px 0}
+.fc-lbl{flex:0 0 auto;width:54px;font-size:12.5px;color:var(--fc-ink3);letter-spacing:.03em}
+.fc-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;min-width:0}
+.fc-chip{
+  font-size:12.5px;line-height:1.4;padding:5px 13px;border-radius:999px;cursor:pointer;min-height:32px;
+  border:1px solid var(--fc-line2);background:#fff;color:var(--fc-ink2);transition:.14s;user-select:none;
+}
+.fc-chip:hover{border-color:var(--fc-brand2);color:var(--fc-brand)}
+.fc-chip.on{background:var(--fc-soft);border-color:var(--fc-brand2);color:#8d4e2f;font-weight:600}
+.fc-range{accent-color:var(--fc-brand);width:150px;max-width:58vw;height:22px;flex:0 1 auto}
+.fc-qval{font-size:12px;color:var(--fc-brand);width:28px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* ── 操作条 ── */
+.fc-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 2px 0}
+.fc-go{
+  font-size:14px;padding:10px 26px;border-radius:10px;cursor:pointer;border:none;color:#fff;letter-spacing:.05em;
+  background:linear-gradient(135deg,#c07a52,#a85f3c);box-shadow:0 2px 8px rgba(168,95,60,.22);transition:.18s;min-height:40px;
+}
+.fc-go:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(168,95,60,.3)}
+.fc-go:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
+.fc-btn{
+  font-size:12.5px;padding:7px 14px;border-radius:999px;cursor:pointer;min-height:34px;
+  border:1px solid var(--fc-line);background:var(--fc-paper2);color:var(--fc-ink2);transition:.16s;white-space:nowrap;
+}
+.fc-btn:hover{border-color:var(--fc-brand2);color:var(--fc-brand);background:#fff}
+.fc-btn:disabled{opacity:.42;cursor:default}
+.fc-ghost{background:transparent;border-color:transparent;color:var(--fc-ink3)}
+.fc-ghost:hover{background:transparent;border-color:var(--fc-line);color:var(--fc-ink2)}
+.fc-note{flex:1 1 160px;min-width:0;font-size:12px;color:#a2623f;line-height:1.6;overflow-wrap:anywhere}
+
+/* ── 队列 ── */
+.fc-queue{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.fc-item{
+  display:flex;align-items:center;gap:10px;background:var(--fc-paper2);border:1px solid var(--fc-line);
+  border-radius:12px;padding:10px 12px;box-shadow:0 1px 2px rgba(120,95,70,.04);
+}
+.fc-item.fc-agg{border-color:var(--fc-brand2);background:#fdf6ee}
+.fc-ico{
+  flex:0 0 auto;width:38px;height:38px;border-radius:10px;background:var(--fc-soft);color:#8d4e2f;
+  display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;letter-spacing:.02em;
+}
+.fc-info{flex:1 1 auto;min-width:0}
+.fc-name{font-size:13.5px;color:var(--fc-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.55}
+.fc-meta{font-size:11.5px;color:var(--fc-ink3);margin-top:1px;line-height:1.6;overflow-wrap:anywhere}
+.fc-state{font-size:12px;margin-top:2px;color:var(--fc-ink2);line-height:1.6;overflow-wrap:anywhere}
+.fc-state.ok{color:var(--fc-ok)}
+.fc-state.err{color:var(--fc-bad)}
+.fc-state.run{color:var(--fc-brand)}
+.fc-bar{height:4px;border-radius:4px;background:#efe8db;margin-top:6px;overflow:hidden}
+.fc-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#d19a72,#b8714e);transition:width .15s}
+.fc-ops{flex:0 0 auto;display:flex;align-items:center;gap:5px}
+.fc-dl{color:#fff;background:var(--fc-brand);border-color:var(--fc-brand)}
+.fc-dl:hover{background:#a85f3c;border-color:#a85f3c;color:#fff}
+.fc-x{
+  width:28px;height:28px;min-height:28px;border:none;background:transparent;color:#b3a898;font-size:18px;line-height:1;
+  cursor:pointer;border-radius:50%;padding:0;
+}
+.fc-x:hover{color:var(--fc-bad);background:#f7e9e3}
+
+/* ── 提示卡 ── */
+.fc-tips{
+  margin-top:14px;padding:11px 16px 11px 16px;border-radius:12px;background:#f3ede2;border:1px dashed var(--fc-line);
+  font-size:12.5px;color:var(--fc-ink2);line-height:1.8;
+}
+.fc-tips b{display:block;font-size:11.5px;font-weight:600;color:var(--fc-ink3);letter-spacing:.08em;margin-bottom:3px}
+.fc-tips p{margin:0 0 2px;padding-left:14px;position:relative}
+.fc-tips p:last-child{margin-bottom:0}
+.fc-tips p::before{content:'·';position:absolute;left:3px;top:0;color:var(--fc-brand);font-weight:700}
+.fc-eng{color:#8d4e2f}
+
+/* ── 页脚 ── */
+.fc-foot{margin-top:18px;text-align:center;font-size:11.5px;color:#a59b8d;letter-spacing:.07em}
+
+/* ── 打印预览 / 导出层 ── */
+.fc-printmask[hidden]{display:none!important}
+.fc-printmask{position:fixed;inset:0;z-index:80;background:rgba(46,38,30,.55);display:flex;flex-direction:column}
+.fc-printbar{
+  flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;
+  background:#fffdf9;border-bottom:1px solid var(--fc-line);box-shadow:0 2px 8px rgba(60,45,30,.08);
+}
+.fc-printttl{flex:1 1 200px;min-width:0;font-size:12px;color:var(--fc-ink2);line-height:1.55}
+.fc-prints{background:linear-gradient(135deg,#c07a52,#a85f3c);color:#fff;border:none;border-radius:9px;padding:8px 20px;font-size:13.5px;cursor:pointer;min-height:38px;letter-spacing:.04em}
+.fc-printclose{border:1px solid var(--fc-line);background:#fff;color:var(--fc-ink2);border-radius:999px;padding:6px 14px;font-size:12.5px;cursor:pointer;min-height:34px}
+.fc-sheet{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 14px 54px;background:#e9e2d6}
+.fc-sheet .paper{max-width:820px;margin:0 auto;background:#fff;border-radius:3px;box-shadow:0 3px 16px rgba(60,45,30,.16);padding:38px 40px 46px}
+
+/* ── 文档通用排版（导出 HTML 也内嵌这一份） ── */
+.fc-doc{color:#2f2a24;font:16px/1.9 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;word-break:break-word}
+.fc-doc h1,.fc-doc h2,.fc-doc h3,.fc-doc h4,.fc-doc h5,.fc-doc h6{line-height:1.42;color:#2f2a24;margin:1.25em 0 .55em;font-weight:600}
+.fc-doc h1{font-size:1.7em;border-bottom:1px solid #e4dccf;padding-bottom:.28em}
+.fc-doc h2{font-size:1.4em}
+.fc-doc h3{font-size:1.18em}
+.fc-doc h4,.fc-doc h5,.fc-doc h6{font-size:1.04em}
+.fc-doc p{margin:.72em 0}
+.fc-doc ul,.fc-doc ol{padding-left:1.5em;margin:.55em 0}
+.fc-doc li{margin:.22em 0}
+.fc-doc blockquote{margin:.9em 0;padding:.5em 1em;border-left:3px solid #d19a72;background:#f7f1e7;color:#5d564c;border-radius:0 6px 6px 0}
+.fc-doc code{background:#f1eade;padding:.1em .35em;border-radius:4px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+.fc-doc pre{background:#f1eade;padding:12px 14px;border-radius:8px;overflow:auto;font-size:.88em;line-height:1.65}
+.fc-doc pre code{background:none;padding:0}
+.fc-doc table{border-collapse:collapse;width:100%;margin:.9em 0;font-size:.94em}
+.fc-doc th,.fc-doc td{border:1px solid #e0d7c8;padding:6px 10px;text-align:left;vertical-align:top}
+.fc-doc th{background:#f4ede2;font-weight:600}
+.fc-doc img{max-width:100%;height:auto}
+.fc-doc a{color:#a25a36}
+.fc-doc hr{border:none;border-top:1px solid #e4dccf;margin:1.4em 0}
+
+/* ── 手机 ── */
+@media(max-width:640px){
+  .fc-wrap{padding:12px 12px 8px}
+  .fc-head h1{font-size:19px}
+  .fc-badge{font-size:11px;padding:3px 10px}
+  .fc-seg{gap:6px}
+  .fc-segbtn{padding:8px 4px 7px;border-radius:11px}
+  .fc-segbtn b{font-size:13.5px}
+  .fc-segbtn span{display:none}
+  .fc-drop{padding:20px 12px 18px}
+  .fc-dropt{font-size:14px}
+  .fc-opts{padding:7px 13px 8px}
+  .fc-lbl{width:48px;font-size:12px}
+  .fc-chip{font-size:12px;padding:5px 11px;min-height:34px}
+  .fc-actions{gap:6px}
+  .fc-go{flex:1 1 100%;width:100%}
+  .fc-btn{min-height:36px}
+  .fc-note{flex:1 1 100%;order:5}
+  .fc-item{padding:9px 10px;gap:8px;border-radius:11px}
+  .fc-ico{width:34px;height:34px;font-size:10.5px;border-radius:9px}
+  .fc-name{font-size:13px}
+  .fc-state{font-size:11.5px}
+  .fc-x{min-height:30px}
+  .fc-tips{padding:10px 13px;font-size:12px}
+  .fc-sheet{padding:10px 8px 46px}
+  .fc-sheet .paper{padding:22px 16px 30px}
+  .fc-printbar{padding:8px 10px;gap:6px}
+  .fc-printttl{flex:1 1 100%;font-size:11.5px}
+  .fc-prints{padding:8px 16px;min-height:36px}
+}
+
+/* ── 打印：只打预览纸 ── */
+@media print{
+  html,body{background:#fff!important;overflow:visible!important;height:auto!important;padding:0!important}
+  body>*:not(#fcPrintMask){display:none!important}
+  #fcPrintMask{position:static!important;display:block!important;background:#fff!important;overflow:visible!important;height:auto!important}
+  .fc-printbar{display:none!important}
+  .fc-sheet{overflow:visible!important;padding:0!important;background:#fff!important;height:auto!important;max-height:none!important}
+  .fc-sheet .paper{box-shadow:none!important;padding:0!important;max-width:none!important;margin:0!important;border-radius:0!important}
+  @page{margin:16mm 15mm}
+}
+</style>
+</head>
+<body>
+<div class="fc-wrap">
+  <header class="fc-head">
+    <div>
+      <h1>格式转换</h1>
+      <p class="fc-sub">图片 · 音视频 · 文档文本，在浏览器里直接互相转换 —— 文件不上传、不限次数、没有广告</p>
+    </div>
+    <span class="fc-badge">本地处理 · 文件不出电脑</span>
+  </header>
+
+  <nav class="fc-seg" id="fcSeg" aria-label="转换类型">
+    <button type="button" class="fc-segbtn on" data-mode="image"><b>图片</b><span>JPG · PNG · WebP · BMP · PDF</span></button>
+    <button type="button" class="fc-segbtn" data-mode="media"><b>音视频</b><span>MP4 · WebM · MP3 · WAV …</span></button>
+    <button type="button" class="fc-segbtn" data-mode="doc"><b>文档文本</b><span>TXT · MD · HTML · Word · PDF</span></button>
+  </nav>
+
+  <!-- ================= 图片 ================= -->
+  <section class="fc-sec on" data-mode="image" id="fcSecImage">
+    <div class="fc-drop" id="fcDropImage">
+      <input type="file" class="fc-file" id="fcInImage" accept="image/*,.jpg,.jpeg,.png,.webp,.bmp,.gif,.avif,.heic" multiple>
+      <div class="fc-dropt">把图片拖到这里，或<span class="fc-link">点这里选择</span></div>
+      <div class="fc-droph">支持 JPG / PNG / WebP / BMP / GIF / AVIF，可一次选多张 · 动图只取第一帧</div>
+    </div>
+    <div class="fc-card fc-opts">
+      <div class="fc-optline">
+        <span class="fc-lbl">输出为</span>
+        <div class="fc-chips" id="fcImgFmt">
+          <button type="button" class="fc-chip on" data-v="jpg">JPG</button>
+          <button type="button" class="fc-chip" data-v="png">PNG</button>
+          <button type="button" class="fc-chip" data-v="webp">WebP</button>
+          <button type="button" class="fc-chip" data-v="bmp">BMP</button>
+          <button type="button" class="fc-chip" data-v="pdf">PDF（多张合成一份）</button>
+        </div>
+      </div>
+      <div class="fc-optline" id="fcImgQRow">
+        <span class="fc-lbl">画质</span>
+        <input type="range" class="fc-range" id="fcImgQ" min="60" max="100" step="1" value="90" aria-label="图片画质">
+        <span class="fc-qval" id="fcImgQv">90</span>
+      </div>
+      <div class="fc-optline">
+        <span class="fc-lbl">最长边</span>
+        <div class="fc-chips" id="fcImgSide">
+          <button type="button" class="fc-chip on" data-v="0">原尺寸</button>
+          <button type="button" class="fc-chip" data-v="1920">1920</button>
+          <button type="button" class="fc-chip" data-v="1280">1280</button>
+          <button type="button" class="fc-chip" data-v="800">800</button>
+        </div>
+      </div>
+    </div>
+    <div class="fc-actions">
+      <button type="button" class="fc-go" id="fcGoImage" disabled>开始转换</button>
+      <button type="button" class="fc-btn" id="fcZipImage" disabled>全部下载 (.zip)</button>
+      <button type="button" class="fc-btn fc-ghost" id="fcClearImage" disabled>清空</button>
+      <span class="fc-note" id="fcNoteImage"></span>
+    </div>
+    <div class="fc-queue" id="fcQImage"></div>
+    <div class="fc-tips">
+      <b>说明</b>
+      <p>全部在浏览器本地用 Canvas 重新编码，文件不会离开这台设备，批量不限张数。</p>
+      <p>JPG / BMP 不支持透明：透明区域自动铺白底；「最长边」只会缩小、不会放大。</p>
+      <p>选「PDF（多张合成一份）」会按队列顺序把所有图片合成一份 PDF，每页一张图。</p>
+    </div>
+  </section>
+
+  <!-- ================= 音视频 ================= -->
+  <section class="fc-sec" data-mode="media" id="fcSecMedia">
+    <div class="fc-drop" id="fcDropMedia">
+      <input type="file" class="fc-file" id="fcInMedia" accept="video/*,audio/*,.mp4,.m4v,.mov,.mkv,.webm,.avi,.flv,.ts,.mpg,.mpeg,.3gp,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma" multiple>
+      <div class="fc-dropt">把视频 / 音频拖到这里，或<span class="fc-link">点这里选择</span></div>
+      <div class="fc-droph">视频：MP4 · MOV · MKV · WebM · AVI · FLV · TS　音频：MP3 · WAV · M4A · AAC · FLAC · OGG</div>
+    </div>
+    <div class="fc-card fc-opts">
+      <div class="fc-optline">
+        <span class="fc-lbl">输出为</span>
+        <div class="fc-chips" id="fcMedFmt">
+          <button type="button" class="fc-chip on" data-v="mp4">MP4</button>
+          <button type="button" class="fc-chip" data-v="webm">WebM</button>
+          <button type="button" class="fc-chip" data-v="mkv">MKV</button>
+          <button type="button" class="fc-chip" data-v="mov">MOV</button>
+          <button type="button" class="fc-chip" data-v="mp3">MP3</button>
+          <button type="button" class="fc-chip" data-v="wav">WAV</button>
+          <button type="button" class="fc-chip" data-v="m4a">M4A</button>
+          <button type="button" class="fc-chip" data-v="ogg">OGG</button>
+        </div>
+      </div>
+      <div class="fc-optline">
+        <span class="fc-lbl">画质</span>
+        <div class="fc-chips" id="fcMedQ">
+          <button type="button" class="fc-chip" data-v="copy">无损换壳（最快）</button>
+          <button type="button" class="fc-chip" data-v="high">原画质</button>
+          <button type="button" class="fc-chip on" data-v="bal">均衡</button>
+          <button type="button" class="fc-chip" data-v="low">省空间</button>
+        </div>
+      </div>
+      <div class="fc-optline">
+        <span class="fc-lbl">分辨率</span>
+        <div class="fc-chips" id="fcMedRes">
+          <button type="button" class="fc-chip on" data-v="0">保持原样</button>
+          <button type="button" class="fc-chip" data-v="1080">不超 1080p</button>
+          <button type="button" class="fc-chip" data-v="720">不超 720p</button>
+          <button type="button" class="fc-chip" data-v="480">不超 480p</button>
+        </div>
+      </div>
+    </div>
+    <div class="fc-actions">
+      <button type="button" class="fc-go" id="fcGoMedia" disabled>开始转换</button>
+      <button type="button" class="fc-btn" id="fcZipMedia" disabled>全部下载 (.zip)</button>
+      <button type="button" class="fc-btn fc-ghost" id="fcClearMedia" disabled>清空</button>
+      <span class="fc-note" id="fcNoteMedia"></span>
+    </div>
+    <div class="fc-queue" id="fcQMedia"></div>
+    <div class="fc-tips">
+      <b>说明 <span class="fc-eng" id="fcEngStat">· 本地引擎未加载</span></b>
+      <p>转码由本地 ffmpeg 引擎在浏览器里完成；首次点「开始转换」会下载约 31MB 引擎文件（只下一次，之后由浏览器缓存），文件本身不会上传。</p>
+      <p>「无损换壳」只换容器、不重新编码，秒出且无损；源编码和目标格式不兼容时会自动改为转码。转成 MP3 / WAV / M4A / OGG 则只把声音抽出来。</p>
+      <p>本地单线程转码，长视频会慢一些；建议单个文件不超过 500MB，大文件优先用「无损换壳」或压低分辨率。</p>
+    </div>
+  </section>
+
+  <!-- ================= 文档文本 ================= -->
+  <section class="fc-sec" data-mode="doc" id="fcSecDoc">
+    <div class="fc-drop" id="fcDropDoc">
+      <input type="file" class="fc-file" id="fcInDoc" accept=".txt,.text,.md,.markdown,.html,.htm,.xhtml,.docx,.doc,.pdf,.csv,.json,.log" multiple>
+      <div class="fc-dropt">把文档 / 文本拖到这里，或<span class="fc-link">点这里选择</span></div>
+      <div class="fc-droph">读入：TXT · Markdown(.md) · HTML · Word(.docx) · PDF · CSV · JSON　→　输出：TXT · Markdown · HTML · Word · PDF</div>
+    </div>
+    <div class="fc-card fc-opts">
+      <div class="fc-optline">
+        <span class="fc-lbl">输出为</span>
+        <div class="fc-chips" id="fcDocFmt">
+          <button type="button" class="fc-chip on" data-v="txt">TXT 纯文本</button>
+          <button type="button" class="fc-chip" data-v="md">Markdown</button>
+          <button type="button" class="fc-chip" data-v="html">HTML 网页</button>
+          <button type="button" class="fc-chip" data-v="docx">Word (.docx)</button>
+          <button type="button" class="fc-chip" data-v="pdf">PDF（预览打印）</button>
+        </div>
+      </div>
+    </div>
+    <div class="fc-actions">
+      <button type="button" class="fc-go" id="fcGoDoc" disabled>开始转换</button>
+      <button type="button" class="fc-btn" id="fcZipDoc" disabled>全部下载 (.zip)</button>
+      <button type="button" class="fc-btn fc-ghost" id="fcClearDoc" disabled>清空</button>
+      <span class="fc-note" id="fcNoteDoc"></span>
+    </div>
+    <div class="fc-queue" id="fcQDoc"></div>
+    <div class="fc-tips">
+      <b>说明</b>
+      <p>纯浏览器本地解析，不联网、不上传；TXT / MD / HTML / CSV / JSON 互转、导出 Word 与 HTML 都在本机完成。</p>
+      <p>PDF、Word 走文字提取：保留标题与段落结构，复杂排版、图片不会带过去；扫描版 PDF 没有文字层，提取不到内容。</p>
+      <p>选「PDF」会先生成打印预览，再点「打印 / 另存 PDF」，在打印窗口里把目标打印机选成「另存为 PDF」即可。</p>
+    </div>
+  </section>
+
+  <div class="fc-foot">全程本地处理 · 不限次数 · 无广告 · 文件不会离开这台设备</div>
+</div>
+
+<!-- 文档 PDF：打印预览层 -->
+<div class="fc-printmask" id="fcPrintMask" hidden>
+  <div class="fc-printbar">
+    <div class="fc-printttl" id="fcPrintTtl">打印预览 · 目标打印机选「另存为 PDF」</div>
+    <button type="button" class="fc-prints" id="fcPrintGo">打印 / 另存 PDF</button>
+    <button type="button" class="fc-printclose" id="fcPrintClose">关闭</button>
+  </div>
+  <div class="fc-sheet" id="fcSheet"></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   0. 小工具
+   ============================================================ */
+function $(s, r){ return (r || document).querySelector(s); }
+function $$(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function ABS(p){ return new URL(p, location.href).href; }
+function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function xmlEsc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+function fmtSize(n){
+  if(n == null || !isFinite(n)) return '';
+  if(n < 1024) return n + ' B';
+  if(n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+  return (n / 1048576).toFixed(n < 10485760 ? 2 : 1) + ' MB';
+}
+function extOf(name){ var m = /\.([A-Za-z0-9]+)$/.exec(name || ''); return m ? m[1].toLowerCase() : ''; }
+function baseName(name){ return String(name || '未命名').replace(/\.[A-Za-z0-9]+$/, '') || '未命名'; }
+function outNameFor(orig, ext){ var base = baseName(orig); return (extOf(orig) === ext ? base + '_转换' : base) + '.' + ext; }
+function fcErr(msg){ var e = new Error(msg); e.fc = true; return e; }
+function mmss(sec){ var t = Math.max(0, Math.round(sec || 0)); var m = Math.floor(t / 60), s = t % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function yieldUI(){ return new Promise(function(r){ requestAnimationFrame(function(){ setTimeout(r, 0); }); }); }
+
+var MIME_BY_EXT = {
+  mp4:'video/mp4', webm:'video/webm', mkv:'video/x-matroska', mov:'video/quicktime',
+  mp3:'audio/mpeg', wav:'audio/wav', m4a:'audio/mp4', ogg:'audio/ogg',
+  jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', bmp:'image/bmp', gif:'image/gif',
+  pdf:'application/pdf', txt:'text/plain;charset=utf-8', md:'text/markdown;charset=utf-8',
+  html:'text/html;charset=utf-8', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  csv:'text/csv;charset=utf-8', json:'application/json'
+};
+
+/* ============================================================
+   1. 状态与 DOM
+   ============================================================ */
+var S = {
+  image: { items:[], fmt:'jpg', q:90, side:0, busy:false, out:null },
+  media: { items:[], fmt:'mp4', quality:'bal', res:0, busy:false },
+  doc:   { items:[], fmt:'txt', busy:false }
+};
+var MODEN = { image:'图片', media:'音视频', doc:'文档文本' };
+var seq = 1;
+
+var qEls = { image: $('#fcQImage'), media: $('#fcQMedia'), doc: $('#fcQDoc') };
+var goEls = { image: $('#fcGoImage'), media: $('#fcGoMedia'), doc: $('#fcGoDoc') };
+var zipEls = { image: $('#fcZipImage'), media: $('#fcZipMedia'), doc: $('#fcZipDoc') };
+var clearEls = { image: $('#fcClearImage'), media: $('#fcClearMedia'), doc: $('#fcClearDoc') };
+var noteEls = { image: $('#fcNoteImage'), media: $('#fcNoteMedia'), doc: $('#fcNoteDoc') };
+
+function setNote(mode, text){ if(noteEls[mode]) noteEls[mode].textContent = text || ''; }
+
+function outputsOf(mode){
+  var st = S[mode], arr = [];
+  if(mode === 'image' && st.out) arr.push({ name: st.out.name, blob: st.out.blob });
+  st.items.forEach(function(it){
+    if(it.status === 'ok' && it.out && it.out.kind === 'file' && it.out.blob) arr.push({ name: it.out.name, blob: it.out.blob });
+  });
+  return arr;
+}
+
+function mediaMeta(info){
+  if(!info) return '';
+  var bits = [];
+  if(info.w && info.h) bits.push(info.w + '×' + info.h);
+  var cs = [];
+  if(info.vcodec) cs.push(info.vcodec);
+  if(info.acodec) cs.push(info.acodec);
+  if(cs.length) bits.push(cs.join(' / '));
+  if(info.dur) bits.push(mmss(info.dur));
+  return bits.join(' · ');
+}
+
+/* ============================================================
+   2. 渲染
+   ============================================================ */
+function itemHtml(mode, it){
+  var ic = '文', meta = fmtSize(it.size);
+  if(mode === 'image'){
+    ic = '图';
+    if(it.info && it.info.w) meta += ' · ' + it.info.w + '×' + it.info.h;
+  } else if(mode === 'media'){
+    ic = (it.info && !it.info.vcodec) ? '音' : '视';
+    if(it.info){ var mm = mediaMeta(it.info); if(mm) meta += ' · ' + mm; }
+  } else {
+    var ex = extOf(it.name).toUpperCase();
+    ic = ex ? ex.slice(0, 4) : '文';
+  }
+  var stTxt = '', cls = '';
+  if(it.status === 'wait'){ stTxt = '待转换'; }
+  else if(it.status === 'run'){
+    cls = 'run';
+    stTxt = esc(it.msg || '转换中…') + ' <span class="fc-pct">' + (it.pct || 0) + '%</span><span class="fc-elapsed"></span>';
+  }
+  else if(it.status === 'ok'){ cls = 'ok'; stTxt = esc(it.msg || '已完成'); }
+  else if(it.status === 'err'){ cls = 'err'; stTxt = esc(it.msg || '转换失败'); }
+
+  var ops = '';
+  if(it.status === 'ok' && it.out && it.out.kind === 'file') ops += '<button type="button" class="fc-btn fc-dl" data-act="dl">下载</button>';
+  if(it.status === 'ok' && it.out && it.out.kind === 'print') ops += '<button type="button" class="fc-btn fc-dl" data-act="print">预览 / 打印</button>';
+  if(it.status !== 'run') ops += '<button type="button" class="fc-x" data-act="rm" title="移除" aria-label="移除">×</button>';
+  var bar = it.status === 'run' ? '<div class="fc-bar"><i style="width:' + (it.pct || 0) + '%"></i></div>' : '';
+
+  return '<div class="fc-item" data-id="' + it.id + '">'
+    + '<div class="fc-ico">' + ic + '</div>'
+    + '<div class="fc-info">'
+    +   '<div class="fc-name" title="' + esc(it.name) + '">' + esc(it.name) + '</div>'
+    +   '<div class="fc-meta">' + esc(meta) + '</div>'
+    +   '<div class="fc-state ' + cls + '">' + stTxt + '</div>' + bar
+    + '</div>'
+    + '<div class="fc-ops">' + ops + '</div>'
+    + '</div>';
+}
+
+function render(mode){
+  var st = S[mode], list = st.items, queue = qEls[mode];
+  var h = '';
+  if(mode === 'image' && st.out){
+    var n = list.filter(function(x){ return x.status === 'ok' && !x.out; }).length;
+    h += '<div class="fc-item fc-agg" data-agg="1">'
+      + '<div class="fc-ico">PDF</div>'
+      + '<div class="fc-info"><div class="fc-name">' + esc(st.out.name) + '</div>'
+      + '<div class="fc-meta">' + fmtSize(st.out.size) + ' · 合并 ' + n + ' 张图片</div>'
+      + '<div class="fc-state ok">已生成</div></div>'
+      + '<div class="fc-ops"><button type="button" class="fc-btn fc-dl" data-act="dl" data-agg="1">下载</button></div></div>';
+  }
+  list.forEach(function(it){ h += itemHtml(mode, it); });
+  queue.innerHTML = h;
+
+  var busy = !!st.busy, n = list.length;
+  var go = goEls[mode];
+  go.disabled = busy || !n;
+  var goTxt = '开始转换';
+  if(busy) goTxt = '转换中…';
+  else if(n) goTxt = (mode === 'image' && st.fmt === 'pdf') ? ('合成 PDF（' + n + ' 张）') : ('开始转换（' + n + '）');
+  go.textContent = goTxt;
+  zipEls[mode].disabled = busy || outputsOf(mode).length === 0;
+  clearEls[mode].disabled = busy || !n;
+}
+
+function releaseOut(it){ it.out = null; }
+
+function invalidate(mode){
+  var st = S[mode];
+  if(st.busy) return;
+  st.out = null;
+  st.items.forEach(function(it){ it.out = null; it.status = 'wait'; it.pct = 0; it.msg = ''; });
+  render(mode);
+}
+
+/* ============================================================
+   3. 选文件 / 拖放
+   ============================================================ */
+var IMG_RE = /\.(jpe?g|png|webp|bmp|gif|avif|heic|heif|svg)$/i;
+var MED_RE = /\.(mp4|m4v|mov|mkv|webm|avi|flv|wmv|ts|m2ts|mpg|mpeg|3gp|mp3|wav|m4a|aac|flac|ogg|oga|opus|wma|aif|aiff|amr)$/i;
+var DOC_RE = /\.(txt|text|md|markdown|html?|xhtml|docx?|pdf|csv|json|log)$/i;
+
+function accepts(mode, f){
+  var n = f.name || '';
+  if(mode === 'image') return /^image\//.test(f.type || '') || IMG_RE.test(n);
+  if(mode === 'media') return /^(video|audio)\//.test(f.type || '') || MED_RE.test(n);
+  return DOC_RE.test(n) || /^text\//.test(f.type || '');
+}
+
+function addFiles(mode, fileList){
+  var files = Array.prototype.slice.call(fileList || []);
+  if(!files.length) return;
+  var st = S[mode];
+  if(st.busy){ setNote(mode, '正在转换中，等这一批完成后再添加'); return; }
+  var skipped = 0;
+  files.forEach(function(f){
+    if(!accepts(mode, f)){ skipped++; return; }
+    st.items.push({
+      id: seq++, file: f, name: f.name || ('未命名' + seq), size: f.size || 0,
+      status: 'wait', pct: 0, msg: '', out: null, info: (mode === 'media' ? null : undefined)
+    });
+  });
+  setNote(mode, skipped ? ('已跳过 ' + skipped + ' 个不属于「' + MODEN[mode] + '」的文件') : '');
+  render(mode);
+}
+
+function bindDrop(mode){
+  var drop = $('#fcDrop' + (mode === 'image' ? 'Image' : mode === 'media' ? 'Media' : 'Doc'));
+  var input = $('#fcIn' + (mode === 'image' ? 'Image' : mode === 'media' ? 'Media' : 'Doc'));
+  if(!drop || !input) return;
+  drop.addEventListener('click', function(){ input.click(); });
+  input.addEventListener('click', function(e){ e.stopPropagation(); });
+  input.addEventListener('change', function(){ addFiles(mode, input.files); input.value = ''; });
+  ['dragenter', 'dragover'].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); e.stopPropagation(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function(ev){
+    drop.addEventListener(ev, function(e){ e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function(e){
+    var dt = e.dataTransfer;
+    if(dt && dt.files) addFiles(mode, dt.files);
+  });
+}
+document.addEventListener('dragover', function(e){
+  if(!(e.target && e.target.closest && e.target.closest('.fc-drop'))) e.preventDefault();
+});
+document.addEventListener('drop', function(e){
+  if(!(e.target && e.target.closest && e.target.closest('.fc-drop'))) e.preventDefault();
+});
+
+function bindChips(boxId, cb){
+  var box = document.getElementById(boxId);
+  if(!box) return;
+  box.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.fc-chip') : null;
+    if(!b || !box.contains(b)) return;
+    $$('.fc-chip', box).forEach(function(x){ x.classList.toggle('on', x === b); });
+    cb(b.dataset.v);
+  });
+}
+
+/* 文件下载 / 批量 ZIP */
+function downloadBlob(blob, name){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = name; a.style.display = 'none';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ try{ a.remove(); }catch(e){} URL.revokeObjectURL(url); }, 4000);
+}
+
+/* ============================================================
+   4.  ZIP（仅存储不压缩） + CRC32：供「全部下载」「Word 导出」共用
+   ============================================================ */
+var CRC_T = null;
+function crcTable(){
+  if(CRC_T) return CRC_T;
+  CRC_T = new Uint32Array(256);
+  for(var n = 0; n < 256; n++){
+    var c = n;
+    for(var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    CRC_T[n] = c >>> 0;
+  }
+  return CRC_T;
+}
+function crc32(u8){
+  var t = crcTable(), c = 0xFFFFFFFF;
+  for(var i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(entries){
+  var enc = new TextEncoder();
+  var parts = [], central = [], offset = 0;
+  var now = new Date();
+  var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (Math.floor(now.getSeconds() / 2))) & 0xFFFF;
+  var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  entries.forEach(function(en){
+    var name = enc.encode(en.name);
+    var data = en.data;
+    var crc = crc32(data);
+    var lh = new Uint8Array(30 + name.length);
+    var dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, dosTime, true); dv.setUint16(12, dosDate, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, name.length, true); dv.setUint16(28, 0, true);
+    lh.set(name, 30);
+    parts.push(lh, data);
+
+    var ch = new Uint8Array(46 + name.length);
+    var cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true); cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true); cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true); cv.setUint16(34, 0, true); cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true); cv.setUint32(42, offset, true);
+    ch.set(name, 46);
+    central.push(ch);
+    offset += lh.length + data.length;
+  });
+  var cdSize = 0;
+  central.forEach(function(c){ cdSize += c.length; });
+  var eocd = new Uint8Array(22);
+  var ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+  var out = new Uint8Array(offset + cdSize + 22), p = 0;
+  parts.forEach(function(x){ out.set(x, p); p += x.length; });
+  central.forEach(function(x){ out.set(x, p); p += x.length; });
+  out.set(eocd, p);
+  return out;
+}
+
+async function zipDownload(mode){
+  var st = S[mode];
+  var outs = outputsOf(mode);
+  if(!outs.length || st.busy) return;
+  var entries = [], used = {};
+  for(var i = 0; i < outs.length; i++){
+    var o = outs[i];
+    var nm = o.name, k = 1;
+    while(used[nm]){ k++; nm = baseName(o.name) + '_' + k + '.' + (extOf(o.name) || 'bin'); }
+    used[nm] = 1;
+    entries.push({ name: nm, data: new Uint8Array(await o.blob.arrayBuffer()) });
+  }
+  var z = makeZip(entries);
+  downloadBlob(new Blob([z], { type: 'application/zip' }), '格式转换_' + MODEN[mode] + '.zip');
+}
+
+/* ============================================================
+   5. 图片：Canvas 互转 + 自写 BMP / 图片合成 PDF
+   ============================================================ */
+async function imageToCanvas(file, opt){
+  opt = opt || {};
+  var src;
+  try{
+    src = await createImageBitmap(file);
+  }catch(e){
+    var url = URL.createObjectURL(file);
+    try{
+      src = await new Promise(function(res, rej){
+        var im = new Image();
+        im.onload = function(){ res(im); };
+        im.onerror = function(){ rej(new Error('浏览器无法解码这张图片（HEIC 等格式请先手机截图或转成 JPG）')); };
+        im.src = url;
+      });
+    } finally { URL.revokeObjectURL(url); }
+  }
+  var ow = src.width || src.naturalWidth || 0, oh = src.height || src.naturalHeight || 0;
+  if(!ow || !oh) throw new Error('读不到图片尺寸');
+  var scale = 1;
+  if(opt.side && Math.max(ow, oh) > opt.side) scale = opt.side / Math.max(ow, oh);
+  var w = Math.max(1, Math.round(ow * scale)), h = Math.max(1, Math.round(oh * scale));
+  var cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  var ctx = cv.getContext('2d');
+  if(opt.bg){ ctx.fillStyle = opt.bg; ctx.fillRect(0, 0, w, h); }
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src, 0, 0, w, h);
+  try{ if(src.close) src.close(); }catch(e){}
+  return { canvas: cv, ow: ow, oh: oh };
+}
+
+function canvasToBlob(cv, type, q){
+  return new Promise(function(res, rej){
+    try{
+      cv.toBlob(function(b){ b ? res(b) : rej(new Error('图片编码失败（' + type + '）')); }, type, q);
+    }catch(e){ rej(e); }
+  });
+}
+
+function encodeBmp(canvas){
+  var ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+  var px = ctx.getImageData(0, 0, w, h).data;
+  var rowSize = (w * 3 + 3) & ~3, size = 54 + rowSize * h;
+  var buf = new ArrayBuffer(size), dv = new DataView(buf), u8 = new Uint8Array(buf);
+  u8[0] = 0x42; u8[1] = 0x4D;
+  dv.setUint32(2, size, true); dv.setUint32(10, 54, true); dv.setUint32(14, 40, true);
+  dv.setInt32(18, w, true); dv.setInt32(22, h, true);
+  dv.setUint16(26, 1, true); dv.setUint16(28, 24, true);
+  dv.setUint32(34, rowSize * h, true);
+  for(var row = 0; row < h; row++){
+    var sy = h - 1 - row, p = 54 + row * rowSize, q = sy * w * 4;
+    for(var x = 0; x < w; x++){
+      u8[p++] = px[q + 2]; u8[p++] = px[q + 1]; u8[p++] = px[q];
+      q += 4;
+    }
+  }
+  return buf;
+}
+
+/* 手写最小 PDF：把每张 JPEG 当成一页（DCTDecode 原样嵌入） */
+function buildImagePdf(pages){
+  var enc = new TextEncoder();
+  var chunks = [], len = 0;
+  function pushBytes(u8){ chunks.push(u8); len += u8.length; }
+  function pushStr(s){ pushBytes(enc.encode(s)); }
+  var offsets = [];
+  function beginObj(){ offsets.push(len); }
+  pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  var n = pages.length;
+  var totalObjs = 2 + n * 3;
+  // 1 Catalog
+  beginObj(); pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  // 2 Pages
+  var kids = [];
+  for(var i = 0; i < n; i++) kids.push((3 + i * 3) + ' 0 R');
+  beginObj(); pushStr('2 0 obj\n<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + n + ' >>\nendobj\n');
+  for(var j = 0; j < n; j++){
+    var pg = pages[j];
+    var wpt = pg.w * 0.75, hpt = pg.h * 0.75, k = 1;
+    var longSide = Math.max(wpt, hpt);
+    if(longSide > 842){ k = 842 / longSide; wpt *= k; hpt *= k; }
+    wpt = Math.round(wpt * 100) / 100; hpt = Math.round(hpt * 100) / 100;
+    var pageId = 3 + j * 3, contId = pageId + 1, imgId = pageId + 2;
+    beginObj(); pushStr(pageId + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + wpt + ' ' + hpt + '] /Resources << /ProcSet [/PDF /ImageC] /XObject << /Im0 ' + imgId + ' 0 R >> >> /Contents ' + contId + ' 0 R >>\nendobj\n');
+    var cs = 'q\n' + wpt + ' 0 0 ' + hpt + ' 0 0 cm\n/Im0 Do\nQ\n';
+    beginObj(); pushStr(contId + ' 0 obj\n<< /Length ' + cs.length + ' >>\nstream\n' + cs + 'endstream\nendobj\n');
+    beginObj(); pushStr(imgId + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.jpeg.length + ' >>\nstream\n');
+    pushBytes(pg.jpeg);
+    pushStr('\nendstream\nendobj\n');
+  }
+  var xrefPos = len;
+  var xref = 'xref\n0 ' + (totalObjs + 1) + '\n0000000000 65535 f \n';
+  for(var o = 0; o < offsets.length; o++){
+    xref += ('0000000000' + offsets[o]).slice(-10) + ' 00000 n \n';
+  }
+  pushStr(xref);
+  pushStr('trailer\n<< /Size ' + (totalObjs + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
+  var out = new Uint8Array(len), p = 0;
+  chunks.forEach(function(c){ out.set(c, p); p += c.length; });
+  return out;
+}
+
+async function runImage(){
+  var st = S.image;
+  if(st.busy || !st.items.length) return;
+  st.busy = true; st.out = null;
+  st.items.forEach(function(it){ releaseOut(it); it.status = 'wait'; it.pct = 0; it.msg = ''; });
+  render('image');
+  var fmt = st.fmt, q = (st.q || 90) / 100;
+  try{
+    if(fmt === 'pdf'){
+      var pages = [];
+      for(var i = 0; i < st.items.length; i++){
+        var it = st.items[i];
+        it.status = 'run'; it.msg = '正在处理…'; render('image');
+        await yieldUI();
+        try{
+          var r = await imageToCanvas(it.file, { side: st.side, bg: '#ffffff' });
+          it.info = { w: r.ow, h: r.oh };
+          var jb = await canvasToBlob(r.canvas, 'image/jpeg', q);
+          pages.push({ jpeg: new Uint8Array(await jb.arrayBuffer()), w: r.canvas.width, h: r.canvas.height });
+          it.status = 'ok'; it.msg = '已并入 PDF';
+        }catch(e){
+          it.status = 'err'; it.msg = '转换失败：' + ((e && e.message) || e);
+        }
+        render('image');
+      }
+      if(pages.length){
+        var pdf = buildImagePdf(pages);
+        var okFirst = (st.items.length === 1 && st.items[0].status === 'ok');
+        st.out = {
+          name: okFirst ? (baseName(st.items[0].name) + '.pdf') : '图片合并.pdf',
+          blob: new Blob([pdf], { type: 'application/pdf' }),
+          size: pdf.length
+        };
+      }
+    } else {
+      var mime = MIME_BY_EXT[fmt];
+      for(var j = 0; j < st.items.length; j++){
+        var it2 = st.items[j];
+        it2.status = 'run'; it2.msg = '正在转换…'; render('image');
+        await yieldUI();
+        try{
+          var bg = (fmt === 'jpg' || fmt === 'bmp') ? '#ffffff' : null;
+          var r2 = await imageToCanvas(it2.file, { side: st.side, bg: bg });
+          it2.info = { w: r2.ow, h: r2.oh };
+          var blob;
+          if(fmt === 'bmp') blob = new Blob([encodeBmp(r2.canvas)], { type: 'image/bmp' });
+          else blob = await canvasToBlob(r2.canvas, mime, fmt === 'png' ? undefined : q);
+          it2.out = { kind: 'file', name: outNameFor(it2.name, fmt), blob: blob, size: blob.size };
+          it2.status = 'ok'; it2.msg = '已完成 · ' + fmtSize(blob.size);
+        }catch(e){
+          it2.status = 'err'; it2.msg = '转换失败：' + ((e && e.message) || e);
+        }
+        render('image');
+      }
+    }
+  } finally { st.busy = false; render('image'); }
+}
+
+/* ============================================================
+   6. 文档文本：读入 → HTML 中间态 → 输出
+   ============================================================ */
+var DOC_CSS = [
+  '.fc-doc{color:#2f2a24;font:16px/1.9 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;word-break:break-word}',
+  '.fc-doc h1,.fc-doc h2,.fc-doc h3,.fc-doc h4,.fc-doc h5,.fc-doc h6{line-height:1.42;color:#2f2a24;margin:1.25em 0 .55em;font-weight:600}',
+  '.fc-doc h1{font-size:1.7em;border-bottom:1px solid #e4dccf;padding-bottom:.28em}',
+  '.fc-doc h2{font-size:1.4em}',
+  '.fc-doc h3{font-size:1.18em}',
+  '.fc-doc h4,.fc-doc h5,.fc-doc h6{font-size:1.04em}',
+  '.fc-doc p{margin:.72em 0}',
+  '.fc-doc ul,.fc-doc ol{padding-left:1.5em;margin:.55em 0}',
+  '.fc-doc li{margin:.22em 0}',
+  '.fc-doc blockquote{margin:.9em 0;padding:.5em 1em;border-left:3px solid #d19a72;background:#f7f1e7;color:#5d564c;border-radius:0 6px 6px 0}',
+  '.fc-doc code{background:#f1eade;padding:.1em .35em;border-radius:4px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}',
+  '.fc-doc pre{background:#f1eade;padding:12px 14px;border-radius:8px;overflow:auto;font-size:.88em;line-height:1.65}',
+  '.fc-doc pre code{background:none;padding:0}',
+  '.fc-doc table{border-collapse:collapse;width:100%;margin:.9em 0;font-size:.94em}',
+  '.fc-doc th,.fc-doc td{border:1px solid #e0d7c8;padding:6px 10px;text-align:left;vertical-align:top}',
+  '.fc-doc th{background:#f4ede2;font-weight:600}',
+  '.fc-doc img{max-width:100%;height:auto}',
+  '.fc-doc a{color:#a25a36}',
+  '.fc-doc hr{border:none;border-top:1px solid #e4dccf;margin:1.4em 0}'
+].join('\n');
+
+function wrapHtmlDoc(title, inner){
+  return '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>' + esc(title || '文档') + '</title>\n<style>\nhtml,body{margin:0;background:#f7f4ee}\n.fc-docwrap{max-width:840px;margin:0 auto;padding:38px 24px 60px}\n' + DOC_CSS + '\n</style>\n</head>\n<body>\n<article class="fc-doc fc-docwrap">\n' + inner + '\n</article>\n</body>\n</html>\n';
+}
+
+function cleanDom(root){
+  $$('script,style,noscript,iframe,object,embed,link,meta,form,input,button,textarea,select', root).forEach(function(e){ e.remove(); });
+  $$('*', root).forEach(function(el){
+    Array.prototype.slice.call(el.attributes || []).forEach(function(a){
+      if(/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name);
+    });
+  });
+  return root;
+}
+
+function textToHtml(text){
+  var norm = String(text || '').replace(/\r\n?/g, '\n');
+  if(!norm.trim()) return '';
+  return norm.split(/\n{2,}/).filter(function(p){ return p.trim(); }).map(function(p){
+    return '<p>' + esc(p.replace(/^\n+|\n+$/g, '')).replace(/\n/g, '<br>') + '</p>';
+  }).join('\n');
+}
+
+/* ---- 简易 Markdown → HTML ---- */
+function mdToHtml(md){
+  var lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+  var out = [], i = 0;
+  function inline(s){
+    s = esc(s);
+    var codes = [];
+    s = s.replace(/`([^`]+)`/g, function(m, c){ codes.push(c); return '\u0001' + (codes.length - 1) + '\u0001'; });
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, '<img alt="$1" src="$2">');
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = s.replace(/\u0001(\d+)\u0001/g, function(m, n){ return '<code>' + codes[+n] + '</code>'; });
+    return s;
+  }
+  var listRe = /^(\s*)([-*+]|\d+[.)])\s+/;
+  var blockStart = /^\s*(```|~~~|#{1,6}\s|>|([-*+]|\d+[.)])\s+|([-*_]\s*){3,})/;
+  while(i < lines.length){
+    var line = lines[i];
+    if(/^\s*$/.test(line)){ i++; continue; }
+    if(/^\s*(```|~~~)/.test(line)){
+      var fence = line.trim().slice(0, 3);
+      i++;
+      var buf = [];
+      while(i < lines.length && !new RegExp('^\\s*' + fence).test(lines[i])){ buf.push(lines[i]); i++; }
+      i++;
+      out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+      continue;
+    }
+    if(/^\s*#{1,6}\s+/.test(line)){
+      var hm = line.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if(hm){ out.push('<h' + hm[1].length + '>' + inline(hm[2]) + '</h' + hm[1].length + '>'); }
+      i++; continue;
+    }
+    if(/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)){ out.push('<hr>'); i++; continue; }
+    if(/^\s*>/.test(line)){
+      var bq = [];
+      while(i < lines.length && /^\s*>/.test(lines[i])){ bq.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+      out.push('<blockquote>' + mdToHtml(bq.join('\n')) + '</blockquote>');
+      continue;
+    }
+    if(/\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(lines[i + 1])){
+      var splitRow = function(r){ return r.trim().replace(/^\||\|$/g, '').split('|').map(function(c){ return c.trim(); }); };
+      var head = splitRow(line);
+      i += 2;
+      var rows = [];
+      while(i < lines.length && /\|/.test(lines[i]) && lines[i].trim()){ rows.push(splitRow(lines[i])); i++; }
+      var t = '<table><thead><tr>' + head.map(function(c){ return '<th>' + inline(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      rows.forEach(function(r){ t += '<tr>' + r.map(function(c){ return '<td>' + inline(c) + '</td>'; }).join('') + '</tr>'; });
+      out.push(t + '</tbody></table>');
+      continue;
+    }
+    var lm = line.match(listRe);
+    if(lm){
+      var ordered = /\d/.test(lm[2]);
+      var re = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/;
+      var items = [];
+      while(i < lines.length && re.test(lines[i])){
+        items.push('<li>' + inline(lines[i].replace(re, '')) + '</li>');
+        i++;
+      }
+      out.push((ordered ? '<ol>' : '<ul>') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+      continue;
+    }
+    var para = [line.trim()];
+    i++;
+    while(i < lines.length && lines[i].trim() && !blockStart.test(lines[i]) && !/\|/.test(lines[i])){
+      para.push(lines[i].trim());
+      i++;
+    }
+    out.push('<p>' + para.map(inline).join('<br>') + '</p>');
+  }
+  return out.join('\n');
+}
+
+/* ---- HTML → 纯文本 ---- */
+function htmlToText(html){
+  var root = document.createElement('div');
+  root.innerHTML = html;
+  cleanDom(root);
+  var parts = [], buf = '';
+  function flush(){
+    var s = buf.replace(/[ \t]+/g, ' ').trim();
+    if(s) parts.push(s);
+    buf = '';
+  }
+  function gap(){ flush(); if(parts.length && parts[parts.length - 1] !== '') parts.push(''); }
+  function walk(n){
+    if(n.nodeType === 3){ buf += n.nodeValue.replace(/\s*\n\s*/g, ' '); return; }
+    if(n.nodeType !== 1) return;
+    var t = n.tagName;
+    if(t === 'BR'){ flush(); return; }
+    if(t === 'HR'){ gap(); parts.push('────────'); parts.push(''); return; }
+    if(/^(SCRIPT|STYLE|NOSCRIPT|HEAD|TITLE)$/.test(t)) return;
+    if(/^H[1-6]$/.test(t)){ gap(); buf = ''; children(n); flush(); if(parts[parts.length - 1] !== '') parts.push(''); return; }
+    if(t === 'PRE'){ gap(); parts.push(n.textContent.replace(/\n+$/, '')); parts.push(''); return; }
+    if(t === 'P' || t === 'DIV' || t === 'SECTION' || t === 'ARTICLE' || t === 'BLOCKQUOTE' || t === 'FIGURE' || t === 'FIGCAPTION' || t === 'HEADER' || t === 'FOOTER' || t === 'MAIN'){
+      gap(); buf = ''; children(n); flush(); if(parts[parts.length - 1] !== '') parts.push('');
+      return;
+    }
+    if(t === 'UL' || t === 'OL'){ flush(); children(n); flush(); if(parts[parts.length - 1] !== '') parts.push(''); return; }
+    if(t === 'LI'){ flush(); buf = '- '; children(n); flush(); return; }
+    if(t === 'TABLE'){
+      gap();
+      $$('tr', n).forEach(function(tr){
+        var cells = Array.prototype.slice.call(tr.children).map(function(c){ return c.textContent.replace(/\s+/g, ' ').trim(); });
+        parts.push(cells.join('\t'));
+      });
+      parts.push('');
+      return;
+    }
+    children(n);
+  }
+  function children(n){ Array.prototype.slice.call(n.childNodes).forEach(walk); }
+  walk(root);
+  var text = parts.join('\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  return text ? text + '\n' : '';
+}
+
+/* ---- HTML → Markdown ---- */
+function tableToMd(tbl){
+  var rows = $$('tr', tbl).map(function(tr){
+    return Array.prototype.slice.call(tr.children).map(function(c){ return (c.textContent || '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|'); });
+  }).filter(function(r){ return r.length; });
+  if(!rows.length) return '';
+  var cols = Math.max.apply(null, rows.map(function(r){ return r.length; }));
+  function line(cells){
+    var a = [];
+    for(var i = 0; i < cols; i++) a.push(cells[i] || '');
+    return '| ' + a.join(' | ') + ' |';
+  }
+  var out = [line(rows[0]), '|' + Array(cols + 1).join(' --- |')];
+  for(var i = 1; i < rows.length; i++) out.push(line(rows[i]));
+  return out.join('\n');
+}
+
+function htmlToMarkdown(html){
+  var root = document.createElement('div');
+  root.innerHTML = html;
+  cleanDom(root);
+  function inline(n){
+    if(n.nodeType === 3) return n.nodeValue.replace(/\s+/g, ' ');
+    if(n.nodeType !== 1) return '';
+    var t = n.tagName;
+    if(/^(SCRIPT|STYLE|NOSCRIPT)$/.test(t)) return '';
+    var kids = function(){ return Array.prototype.slice.call(n.childNodes).map(inline).join(''); };
+    if(t === 'BR') return '  \n';
+    if(t === 'STRONG' || t === 'B'){ var s = kids(); return s.trim() ? '**' + s.trim() + '**' : ''; }
+    if(t === 'EM' || t === 'I'){ var e = kids(); return e.trim() ? '*' + e.trim() + '*' : ''; }
+    if(t === 'DEL' || t === 'S'){ var d = kids(); return d.trim() ? '~~' + d.trim() + '~~' : ''; }
+    if(t === 'CODE') return '`' + n.textContent + '`';
+    if(t === 'A'){ var h = n.getAttribute('href') || '', a = kids(); return h ? '[' + a + '](' + h + ')' : a; }
+    if(t === 'IMG'){ var src = n.getAttribute('src') || '', alt = n.getAttribute('alt') || ''; return src ? '![' + alt + '](' + src + ')' : ''; }
+    return kids();
+  }
+  function blocks(node){
+    var out = [], inlineBuf = '';
+    function flush(){
+      var s = inlineBuf.replace(/[ \t]*\n[ \t]*/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+      if(s) out.push(s);
+      inlineBuf = '';
+    }
+    Array.prototype.slice.call(node.childNodes).forEach(function(ch){
+      if(ch.nodeType === 1){
+        var t = ch.tagName;
+        if(/^H[1-6]$/.test(t)){ flush(); out.push(Array(t[1] - 0 + 1).join('#') + ' ' + inline(ch).trim()); return; }
+        if(t === 'P' || t === 'DIV' || t === 'SECTION' || t === 'ARTICLE' || t === 'HEADER' || t === 'FOOTER' || t === 'FIGURE' || t === 'FIGCAPTION' || t === 'MAIN'){
+          flush(); var inner = blocks(ch); if(inner.length) out.push(inner.join('\n\n')); return;
+        }
+        if(t === 'HR'){ flush(); out.push('---'); return; }
+        if(t === 'BLOCKQUOTE'){
+          flush();
+          var b = blocks(ch).join('\n\n').split('\n').map(function(l){ return '> ' + l; }).join('\n');
+          if(b.trim()) out.push(b);
+          return;
+        }
+        if(t === 'PRE'){ flush(); out.push('```\n' + ch.textContent.replace(/\n+$/, '') + '\n```'); return; }
+        if(t === 'UL' || t === 'OL'){
+          flush();
+          var items = [], idx = 1;
+          Array.prototype.slice.call(ch.children).forEach(function(li){
+            if(li.tagName !== 'LI') return;
+            var s = blocks(li).join(' ').replace(/\s+/g, ' ').trim();
+            if(s) items.push((t === 'OL' ? (idx++) + '. ' : '- ') + s);
+          });
+          if(items.length) out.push(items.join('\n'));
+          return;
+        }
+        if(t === 'TABLE'){ flush(); var tb = tableToMd(ch); if(tb) out.push(tb); return; }
+      }
+      inlineBuf += inline(ch);
+    });
+    flush();
+    return out;
+  }
+  return blocks(root).join('\n\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+/* ---- CSV → HTML 表格 ---- */
+function parseCsv(text){
+  var rows = [], row = [], cell = '', q = false;
+  for(var i = 0; i < text.length; i++){
+    var ch = text[i];
+    if(q){
+      if(ch === '"'){ if(text[i + 1] === '"'){ cell += '"'; i++; } else q = false; }
+      else cell += ch;
+    } else {
+      if(ch === '"') q = true;
+      else if(ch === ','){ row.push(cell); cell = ''; }
+      else if(ch === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if(ch === '\r'){ }
+      else cell += ch;
+    }
+  }
+  if(cell !== '' || row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(function(r){ return !(r.length === 1 && !r[0].trim()); });
+}
+function csvToHtml(text){
+  var rows = parseCsv(text);
+  if(!rows.length) return '';
+  var escCell = function(c){ return esc(String(c == null ? '' : c).trim()).replace(/\n/g, '<br>'); };
+  var h = '<table><thead><tr>' + rows[0].map(function(c){ return '<th>' + escCell(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  for(var i = 1; i < rows.length; i++){
+    h += '<tr>' + rows[i].map(function(c){ return '<td>' + escCell(c) + '</td>'; }).join('') + '</tr>';
+  }
+  return h + '</tbody></table>';
+}
+
+/* ---- 读文本（自动识别 UTF-8 / UTF-16 / GB18030） ---- */
+async function readTextSmart(file){
+  var buf = new Uint8Array(await file.arrayBuffer());
+  if(buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return new TextDecoder('utf-8').decode(buf.subarray(3));
+  if(buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf.subarray(2));
+  if(buf.length >= 2 && buf[0] === 0xFE && buf[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf.subarray(2));
+  try{ return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch(e){
+    try{ return new TextDecoder('gb18030').decode(buf); }
+    catch(e2){ return new TextDecoder('utf-8').decode(buf); }
+  }
+}
+
+/* ---- 读 DOCX（zip 解压 word/document.xml） ---- */
+async function unzipEntries(file, wanted){
+  var buf = new Uint8Array(await file.arrayBuffer());
+  var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  var e = -1;
+  for(var i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--){
+    if(dv.getUint32(i, true) === 0x06054b50){ e = i; break; }
+  }
+  if(e < 0) throw new Error('不是有效的 Word(.docx) 文件');
+  var count = dv.getUint16(e + 10, true);
+  var off = dv.getUint32(e + 16, true);
+  var td = new TextDecoder('utf-8');
+  var out = {};
+  for(var k = 0; k < count; k++){
+    if(dv.getUint32(off, true) !== 0x02014b50) break;
+    var method = dv.getUint16(off + 10, true);
+    var csize = dv.getUint32(off + 20, true);
+    var nlen = dv.getUint16(off + 28, true);
+    var xlen = dv.getUint16(off + 30, true);
+    var clen = dv.getUint16(off + 32, true);
+    var lho = dv.getUint32(off + 42, true);
+    var name = td.decode(buf.subarray(off + 46, off + 46 + nlen));
+    if(wanted.indexOf(name) >= 0){
+      var lnlen = dv.getUint16(lho + 26, true);
+      var lxlen = dv.getUint16(lho + 28, true);
+      var start = lho + 30 + lnlen + lxlen;
+      var comp = buf.subarray(start, start + csize);
+      if(method === 0) out[name] = comp;
+      else if(method === 8){
+        if(typeof DecompressionStream === 'undefined') throw new Error('当前浏览器不支持解压，请换新版 Chrome / Edge / Safari');
+        var ds = new DecompressionStream('deflate-raw');
+        var stream = new Blob([comp]).stream().pipeThrough(ds);
+        out[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+      } else throw new Error('Word 文件使用了不支持的压缩方式');
+    }
+    off += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+
+async function docxToHtml(file){
+  var files = await unzipEntries(file, ['word/document.xml']);
+  var xmlBytes = files['word/document.xml'];
+  if(!xmlBytes) throw new Error('Word 文件里没有正文（可能不是 .docx）');
+  var xml = new TextDecoder('utf-8').decode(xmlBytes);
+  var doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('Word 文件解析失败');
+  var W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  var body = doc.getElementsByTagNameNS(W, 'body')[0];
+  if(!body) throw new Error('Word 文件里没有正文');
+  var out = [];
+
+  function paraHtml(p){
+    var level = 0, isList = false;
+    var pPr = p.getElementsByTagNameNS(W, 'pPr')[0];
+    if(pPr){
+      var st = pPr.getElementsByTagNameNS(W, 'pStyle')[0];
+      if(st){
+        var val = st.getAttributeNS(W, 'val') || st.getAttribute('w:val') || '';
+        var m = val.match(/^Heading(\d)$/i) || val.match(/^(\d)$/);
+        if(m) level = Math.min(6, +m[1]);
+        if(/^Title$/i.test(val)) level = 1;
+      }
+      if(pPr.getElementsByTagNameNS(W, 'numPr').length) isList = true;
+    }
+    var html = '';
+    (function walkRuns(node){
+      Array.prototype.slice.call(node.childNodes).forEach(function(c){
+        if(c.nodeType !== 1) return;
+        if(c.namespaceURI === W && c.localName === 'r'){
+          var text = '', bold = false, italic = false;
+          Array.prototype.slice.call(c.childNodes).forEach(function(r){
+            if(r.nodeType !== 1 || r.namespaceURI !== W) return;
+            if(r.localName === 't') text += r.textContent;
+            else if(r.localName === 'tab') text += ' ';
+            else if(r.localName === 'br') text += '\n';
+            else if(r.localName === 'rPr'){
+              bold = !!r.getElementsByTagNameNS(W, 'b').length;
+              italic = !!r.getElementsByTagNameNS(W, 'i').length;
+            }
+          });
+          if(text){
+            var h = esc(text).replace(/\n/g, '<br>');
+            if(bold) h = '<strong>' + h + '</strong>';
+            if(italic) h = '<em>' + h + '</em>';
+            html += h;
+          }
+        } else if(c.namespaceURI === W && /^(hyperlink|ins|smartTag|sdt)$/.test(c.localName)){
+          walkRuns(c);
+        }
+      });
+    })(p);
+    if(!html.trim()) return '';
+    if(level) return '<h' + level + '>' + html.trim() + '</h' + level + '>';
+    if(isList) return '<p>• ' + html.trim() + '</p>';
+    return '<p>' + html.trim() + '</p>';
+  }
+
+  Array.prototype.slice.call(body.children || []).forEach(function(ch){
+    if(ch.namespaceURI !== W) return;
+    if(ch.localName === 'p'){
+      var h = paraHtml(ch);
+      if(h) out.push(h);
+    } else if(ch.localName === 'tbl'){
+      var rows = '';
+      var trs = ch.getElementsByTagNameNS(W, 'tr');
+      for(var i = 0; i < trs.length; i++){
+        var cells = '';
+        Array.prototype.slice.call(trs[i].children || []).forEach(function(tc){
+          if(tc.localName !== 'tc') return;
+          var txt = '';
+          var ps = tc.getElementsByTagNameNS(W, 'p');
+          for(var j = 0; j < ps.length; j++) txt += (txt ? ' ' : '') + ps[j].textContent;
+          cells += '<td>' + esc(txt.trim()) + '</td>';
+        });
+        rows += '<tr>' + cells + '</tr>';
+      }
+      if(rows) out.push('<table><tbody>' + rows + '</tbody></table>');
+    }
+  });
+  if(!out.length) throw new Error('这份 Word 里没有读到文字');
+  return { title: baseName(file.name), html: out.join('\n') };
+}
+
+/* ---- 读 PDF（pdf.js：libs/pdf.min.js，听书页同款） ---- */
+var pdfLibP = null;
+function loadPdfLib(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(pdfLibP) return pdfLibP;
+  pdfLibP = new Promise(function(res, rej){
+    var s = document.createElement('script');
+    s.src = ABS('libs/pdf.min.js');
+    s.onload = function(){
+      try{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = ABS('libs/pdf.worker.min.js'); }catch(e){}
+      res(window.pdfjsLib);
+    };
+    s.onerror = function(){ pdfLibP = null; s.remove(); rej(new Error('PDF 解析库加载失败（libs/pdf.min.js 没找到）')); };
+    document.head.appendChild(s);
+  });
+  return pdfLibP;
+}
+
+async function pdfToHtml(file){
+  var lib = await loadPdfLib();
+  var data = new Uint8Array(await file.arrayBuffer());
+  var task = lib.getDocument({ data: data });
+  var pdf = await task.promise;
+  var pagesHtml = [];
+  for(var p = 1; p <= pdf.numPages; p++){
+    var page = await pdf.getPage(p);
+    var tc = await page.getTextContent();
+    var lines = [], cur = '', lastY = null;
+    (tc.items || []).forEach(function(item){
+      if(typeof item.str !== 'string') return;
+      var y = item.transform ? item.transform[5] : null;
+      if(lastY !== null && y !== null && Math.abs(y - lastY) > 2.5){
+        if(cur.trim()) lines.push(cur.trim());
+        cur = '';
+      }
+      cur += item.str;
+      if(item.hasEOL){
+        if(cur.trim()) lines.push(cur.trim());
+        cur = '';
+      }
+      if(y !== null) lastY = y;
+    });
+    if(cur.trim()) lines.push(cur.trim());
+    if(lines.length){
+      pagesHtml.push(lines.map(function(l){ return '<p>' + esc(l) + '</p>'; }).join('\n'));
+    }
+  }
+  if(!pagesHtml.length) throw new Error('这份 PDF 没有文字层（可能是扫描件或纯图片），提取不到文字');
+  return { title: baseName(file.name), html: pagesHtml.join('\n<hr>\n') };
+}
+
+/* ---- 读入统一入口 ---- */
+async function readDocSource(file){
+  var name = file.name || '未命名';
+  var ext = extOf(name);
+  if(ext === 'txt' || ext === 'text' || ext === 'log'){
+    var text = await readTextSmart(file);
+    return { title: baseName(name), html: textToHtml(text) };
+  }
+  if(ext === 'md' || ext === 'markdown'){
+    var mdt = await readTextSmart(file);
+    var hm = /^#\s+(.+)$/m.exec(mdt);
+    return { title: hm ? hm[1].replace(/[*_`#]/g, '').trim() : baseName(name), html: mdToHtml(mdt) };
+  }
+  if(ext === 'html' || ext === 'htm' || ext === 'xhtml'){
+    var ht = await readTextSmart(file);
+    var doc = new DOMParser().parseFromString(ht, 'text/html');
+    var root = doc.body || doc.documentElement;
+    cleanDom(root);
+    var title = (doc.title || '').trim() || baseName(name);
+    return { title: title, html: root ? root.innerHTML : textToHtml(ht) };
+  }
+  if(ext === 'docx') return await docxToHtml(file);
+  if(ext === 'doc') throw new Error('老式 .doc 不支持，请在 Word / WPS 里另存为 .docx 再转');
+  if(ext === 'pdf') return await pdfToHtml(file);
+  if(ext === 'csv'){
+    var csv = await readTextSmart(file);
+    return { title: baseName(name), html: csvToHtml(csv) };
+  }
+  if(ext === 'json'){
+    var jt = await readTextSmart(file), pretty = jt;
+    try{ pretty = JSON.stringify(JSON.parse(jt), null, 2); }catch(e){}
+    return { title: baseName(name), html: '<pre>' + esc(pretty) + '</pre>' };
+  }
+  throw new Error('不支持这种文件类型（.' + (ext || '?') + '）');
+}
+
+/* ---- 写 DOCX（手写最小 OOXML，ZIP 仅存储） ---- */
+function makeDocx(html, title){
+  var root = document.createElement('div');
+  root.innerHTML = html;
+  cleanDom(root);
+  var body = [];
+  function runXml(t, bold){
+    if(!t) return '';
+    return '<w:r>' + (bold ? '<w:rPr><w:b/></w:rPr>' : '') + '<w:t xml:space="preserve">' + xmlEsc(t) + '</w:t></w:r>';
+  }
+  function inlineXml(node, bold){
+    var s = '';
+    Array.prototype.slice.call(node.childNodes).forEach(function(ch){
+      if(ch.nodeType === 3){
+        var t = ch.nodeValue.replace(/\s+/g, ' ');
+        if(t) s += runXml(t, bold);
+      } else if(ch.nodeType === 1){
+        var tag = ch.tagName;
+        if(tag === 'BR') s += '<w:r><w:br/></w:r>';
+        else if(tag === 'STRONG' || tag === 'B') s += inlineXml(ch, true);
+        else if(/^(SCRIPT|STYLE)$/.test(tag)){ }
+        else s += inlineXml(ch, bold);
+      }
+    });
+    return s;
+  }
+  function para(runs, opt){
+    opt = opt || {};
+    var pPr = '<w:pPr>';
+    if(opt.style) pPr += '<w:pStyle w:val="' + opt.style + '"/>';
+    if(opt.indent) pPr += '<w:ind w:left="360"/>';
+    if(!opt.style) pPr += '<w:spacing w:after="120" w:line="300" w:lineRule="auto"/>';
+    pPr += '</w:pPr>';
+    return '<w:p>' + pPr + runs + '</w:p>';
+  }
+  function blocks(node){
+    Array.prototype.slice.call(node.childNodes).forEach(function(ch){
+      if(ch.nodeType === 3){
+        var t = ch.nodeValue.replace(/\s+/g, ' ').trim();
+        if(t) body.push(para(runXml(t, false)));
+        return;
+      }
+      if(ch.nodeType !== 1) return;
+      var tag = ch.tagName;
+      if(/^H[1-6]$/.test(tag)){
+        body.push(para(inlineXml(ch, false), { style: 'Heading' + Math.min(3, +tag[1]) }));
+        return;
+      }
+      if(tag === 'HR'){ body.push(para(runXml('────────────', false))); return; }
+      if(tag === 'PRE'){
+        ch.textContent.replace(/\n+$/, '').split('\n').forEach(function(l){ body.push(para(runXml(l, false))); });
+        return;
+      }
+      if(tag === 'BLOCKQUOTE'){ blocks(ch); return; }
+      if(tag === 'UL' || tag === 'OL'){
+        var idx = 1;
+        Array.prototype.slice.call(ch.children).forEach(function(li){
+          if(li.tagName !== 'LI') return;
+          var px = tag === 'OL' ? (idx++) + '. ' : '• ';
+          body.push(para(runXml(px, false) + inlineXml(li, false), { indent: true }));
+        });
+        return;
+      }
+      if(tag === 'TABLE'){
+        $$('tr', ch).forEach(function(tr){
+          var cells = Array.prototype.slice.call(tr.children).map(function(c){ return c.textContent.replace(/\s+/g, ' ').trim(); });
+          body.push(para(runXml(cells.join('   |   '), false)));
+        });
+        return;
+      }
+      if(/^(P|DIV|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|FIGCAPTION|MAIN)$/.test(tag)){
+        if(ch.querySelector('h1,h2,h3,h4,h5,h6,p,div,ul,ol,blockquote,pre,table')){
+          blocks(ch);
+        } else {
+          var runs = inlineXml(ch, false);
+          if(runs) body.push(para(runs));
+        }
+        return;
+      }
+      var r = inlineXml(ch, false);
+      if(r) body.push(para(r));
+    });
+  }
+  blocks(root);
+  if(!body.length && title) body.push(para(runXml(title, true), { style: 'Heading1' }));
+
+  var docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    + body.join('')
+    + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
+    + '</w:body></w:document>';
+  var stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    + '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="宋体"/><w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr></w:rPrDefault>'
+    + '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="320" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+    + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
+    + '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>'
+    + '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style>'
+    + '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="160" w:after="80"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>'
+    + '</w:styles>';
+  var ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+    + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+    + '</Types>';
+  var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+    + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+    + '</Relationships>';
+  var docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    + '</Relationships>';
+  var core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + xmlEsc(title || '') + '</dc:title></cp:coreProperties>';
+  var enc = function(s){ return new TextEncoder().encode(s); };
+  return makeZip([
+    { name: '[Content_Types].xml', data: enc(ct) },
+    { name: '_rels/.rels', data: enc(rels) },
+    { name: 'word/document.xml', data: enc(docXml) },
+    { name: 'word/_rels/document.xml.rels', data: enc(docRels) },
+    { name: 'word/styles.xml', data: enc(stylesXml) },
+    { name: 'docProps/core.xml', data: enc(core) }
+  ]);
+}
+
+/* ---- 打印预览 ---- */
+function openPrint(out){
+  $('#fcSheet').innerHTML = '<div class="paper"><article class="fc-doc">' + out.html + '</article></div>';
+  $('#fcPrintTtl').textContent = '打印预览 · ' + (out.name || '文档') + ' · 在打印窗口里把打印机选成「另存为 PDF」';
+  $('#fcPrintMask').hidden = false;
+  document.documentElement.classList.add('fc-popen');
+  $('#fcSheet').scrollTop = 0;
+  try{ window.scrollTo(0, 0); }catch(e){}
+}
+function closePrint(){
+  $('#fcPrintMask').hidden = true;
+  document.documentElement.classList.remove('fc-popen');
+}
+
+async function runDoc(){
+  var st = S.doc;
+  if(st.busy || !st.items.length) return;
+  st.busy = true;
+  st.items.forEach(function(it){ releaseOut(it); it.status = 'wait'; it.pct = 0; it.msg = ''; });
+  render('doc');
+  try{
+    for(var i = 0; i < st.items.length; i++){
+      var it = st.items[i];
+      it.status = 'run'; it.msg = '正在解析…'; render('doc');
+      await yieldUI();
+      try{
+        var src = await readDocSource(it.file);
+        var title = src.title || baseName(it.name);
+        it.title = title;
+        it.msg = '正在转换…'; render('doc');
+        await yieldUI();
+        var fmt = st.fmt;
+        if(fmt === 'pdf'){
+          it.out = { kind: 'print', name: outNameFor(it.name, 'pdf'), html: src.html, title: title };
+          it.status = 'ok'; it.msg = '已就绪 · 点右侧「预览 / 打印」';
+        } else {
+          var blob;
+          if(fmt === 'txt'){
+            blob = new Blob([htmlToText(src.html)], { type: 'text/plain;charset=utf-8' });
+          } else if(fmt === 'md'){
+            blob = new Blob([htmlToMarkdown(src.html)], { type: 'text/markdown;charset=utf-8' });
+          } else if(fmt === 'html'){
+            blob = new Blob([wrapHtmlDoc(title, src.html)], { type: 'text/html;charset=utf-8' });
+          } else if(fmt === 'docx'){
+            blob = new Blob([makeDocx(src.html, title)], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+          } else {
+            throw new Error('未知的输出格式');
+          }
+          it.out = { kind: 'file', name: outNameFor(it.name, fmt), blob: blob, size: blob.size };
+          it.status = 'ok'; it.msg = '已完成 · ' + fmtSize(blob.size);
+        }
+      }catch(e){
+        it.status = 'err'; it.msg = '转换失败：' + ((e && e.message) || e);
+      }
+      render('doc');
+    }
+  } finally { st.busy = false; render('doc'); }
+}
+
+/* ============================================================
+   7. 音视频：ffmpeg.wasm 本地引擎
+   ============================================================ */
+var FF = { inst: null, loading: null, logs: [], cur: null };
+
+function loadScriptOnce(src){
+  return new Promise(function(res, rej){
+    var s = document.createElement('script');
+    s.src = src; s.async = true;
+    s.onload = function(){ res(); };
+    s.onerror = function(){ s.remove(); rej(new Error('加载失败：' + src.split('/').pop())); };
+    document.head.appendChild(s);
+  });
+}
+
+async function getFFmpeg(){
+  if(FF.inst) return FF.inst;
+  if(FF.loading) return FF.loading;
+  FF.loading = (async function(){
+    if(!window.FFmpegWASM) await loadScriptOnce(ABS('vendor/ffmpeg/ffmpeg.js'));
+    if(!window.FFmpegWASM || !window.FFmpegWASM.FFmpeg) throw new Error('引擎脚本没找到（vendor/ffmpeg/ffmpeg.js）');
+    var inst = new window.FFmpegWASM.FFmpeg();
+    inst.on('log', function(e){
+      if(e && e.message){ FF.logs.push(e.message); if(FF.logs.length > 300) FF.logs.shift(); }
+    });
+    inst.on('progress', function(e){
+      if(!FF.cur) return;
+      var p = (e && typeof e.progress === 'number') ? e.progress : 0;
+      if(!isFinite(p)) p = 0;
+      p = Math.max(0, Math.min(1, p));
+      var pct = Math.round(p * 100);
+      if(pct === FF.cur.pct) return;
+      FF.cur.pct = pct;
+      updateRunBar(FF.cur);
+    });
+    await inst.load({
+      coreURL: ABS('vendor/ffmpeg/ffmpeg-core.js'),
+      wasmURL: ABS('vendor/ffmpeg/ffmpeg-core.wasm')
+    });
+    FF.inst = inst;
+    return inst;
+  })();
+  try{ return await FF.loading; }
+  catch(e){ FF.loading = null; throw e; }
+}
+
+function updateRunBar(it){
+  var el = document.querySelector('#fcQMedia .fc-item[data-id="' + it.id + '"]');
+  if(!el) return;
+  var bar = el.querySelector('.fc-bar i'); if(bar) bar.style.width = (it.pct || 0) + '%';
+  var pc = el.querySelector('.fc-pct'); if(pc) pc.textContent = (it.pct || 0) + '%';
+}
+
+function parseProbeLog(log){
+  var info = {}, m;
+  m = log.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if(m) info.dur = (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]);
+  m = log.match(/Stream #\d+:\d+[^\n]*?:\s*Video:\s*([A-Za-z0-9_]+)[^\n]*?(\d{2,5})x(\d{2,5})/);
+  if(m){ info.vcodec = m[1].toLowerCase(); info.w = +m[2]; info.h = +m[3]; }
+  m = log.match(/Stream #\d+:\d+[^\n]*?:\s*Audio:\s*([A-Za-z0-9_]+)/);
+  if(m) info.acodec = m[1].toLowerCase();
+  return info;
+}
+
+async function probeMedia(it, inst){
+  var ext = extOf(it.name) || 'mp4';
+  var inName = 'probe_' + it.id + '.' + ext;
+  await inst.writeFile(inName, new Uint8Array(await it.file.arrayBuffer()));
+  FF.logs.length = 0;
+  try{ await inst.exec(['-i', inName]); }catch(e){}
+  var info = parseProbeLog(FF.logs.join('\n'));
+  try{ await inst.deleteFile(inName); }catch(e){}
+  return info;
+}
+
+function canCopyVideo(info, target){
+  var v = (info.vcodec || '').toLowerCase(), a = (info.acodec || '').toLowerCase();
+  var aOkMp4 = !a || ['aac', 'mp3', 'alac'].indexOf(a) >= 0;
+  if(target === 'mkv') return !!v;
+  if(target === 'mp4' || target === 'mov') return ['h264', 'hevc', 'mpeg4', 'av1'].indexOf(v) >= 0 && aOkMp4;
+  if(target === 'webm') return ['vp8', 'vp9', 'av1'].indexOf(v) >= 0 && (!a || ['vorbis', 'opus'].indexOf(a) >= 0);
+  return false;
+}
+function canCopyAudio(info, target){
+  var a = (info.acodec || '').toLowerCase();
+  if(target === 'mp3') return a === 'mp3';
+  if(target === 'm4a') return a === 'aac';
+  if(target === 'ogg') return a === 'vorbis' || a === 'opus';
+  if(target === 'wav') return /^pcm/.test(a);
+  return false;
+}
+
+async function convertOneMedia(it, inst, st){
+  var info = it.info || {};
+  var target = st.fmt;
+  var isAudioOut = ['mp3', 'wav', 'm4a', 'ogg'].indexOf(target) >= 0;
+  var srcExt = extOf(it.name) || (info.vcodec ? 'mp4' : 'mp3');
+  var inName = 'in_' + it.id + '.' + srcExt;
+  var outName = 'out_' + it.id + '.' + target;
+  await inst.writeFile(inName, new Uint8Array(await it.file.arrayBuffer()));
+  var args = ['-i', inName];
+  var note = '';
+  try{
+    if(isAudioOut){
+      if(!info.acodec) throw fcErr('这个文件没有音频轨，提取不出声音');
+      args.push('-vn');
+      var q = st.quality;
+      if(q === 'copy' && canCopyAudio(info, target)){
+        args.push('-c:a', 'copy');
+      } else {
+        if(q === 'copy') note = '源音频不适合直接抽出，已重新编码';
+        var qq = (q === 'copy') ? 'bal' : q;
+        if(target === 'mp3'){
+          args.push('-c:a', 'libmp3lame', '-b:a', { high: '256k', bal: '192k', low: '128k' }[qq]);
+        } else if(target === 'wav'){
+          args.push('-c:a', 'pcm_s16le');
+        } else if(target === 'm4a'){
+          args.push('-c:a', 'aac', '-b:a', { high: '256k', bal: '192k', low: '128k' }[qq]);
+        } else {
+          args.push('-c:a', 'libvorbis', '-q:a', { high: '6', bal: '4', low: '2' }[qq]);
+        }
+      }
+    } else {
+      if(!info.vcodec) throw fcErr('这是音频文件，不能转成视频格式（可选 MP3 / WAV / M4A / OGG）');
+      var q2 = st.quality;
+      if(q2 === 'copy' && canCopyVideo(info, target)){
+        args.push('-c', 'copy');
+        if(target === 'mp4' || target === 'mov') args.push('-movflags', '+faststart');
+      } else {
+        if(q2 === 'copy') note = '源编码不适合直接换壳，已重新编码';
+        var qq2 = (q2 === 'copy') ? 'bal' : q2;
+        var needScale = (st.res && info.h && info.h > st.res);
+        if(target === 'webm'){
+          args.push('-c:v', 'libvpx',
+            '-b:v', { high: '3M', bal: '1500k', low: '800k' }[qq2],
+            '-crf', { high: '6', bal: '12', low: '22' }[qq2],
+            '-c:a', 'libvorbis', '-q:a', { high: '5', bal: '4', low: '2' }[qq2]);
+          if(needScale) args.push('-vf', 'scale=-2:' + st.res);
+        } else {
+          args.push('-c:v', 'libx264', '-preset', 'veryfast',
+            '-crf', { high: '18', bal: '23', low: '28' }[qq2],
+            '-pix_fmt', 'yuv420p');
+          if(needScale) args.push('-vf', 'scale=-2:' + st.res);
+          if(target === 'mp4' || target === 'mov') args.push('-movflags', '+faststart');
+          if(info.acodec) args.push('-c:a', 'aac', '-b:a', { high: '192k', bal: '128k', low: '96k' }[qq2]);
+          else args.push('-an');
+        }
+      }
+    }
+    args.push(outName);
+    FF.logs.length = 0;
+    FF.cur = it; it._t0 = Date.now(); it.pct = 0;
+    var code = await inst.exec(args);
+    if(typeof code === 'number' && code !== 0) throw new Error('ffmpeg 退出码 ' + code);
+    var data = await inst.readFile(outName);
+    var u8 = (typeof data === 'string') ? new TextEncoder().encode(data) : data;
+    if(!u8 || !u8.length) throw fcErr('转换完成但输出是空的');
+    var blob = new Blob([u8], { type: MIME_BY_EXT[target] || 'application/octet-stream' });
+    it.out = { kind: 'file', name: outNameFor(it.name, target), blob: blob, size: blob.size };
+    it.status = 'ok';
+    it.msg = (note ? note + ' · ' : '') + '已完成 · ' + fmtSize(blob.size);
+  } finally {
+    FF.cur = null;
+    try{ await inst.deleteFile(inName); }catch(e){}
+    try{ await inst.deleteFile(outName); }catch(e){}
+  }
+}
+
+async function runMedia(){
+  var st = S.media;
+  if(st.busy || !st.items.length) return;
+  st.busy = true;
+  st.items.forEach(function(it){ releaseOut(it); it.status = 'wait'; it.pct = 0; it.msg = ''; });
+  render('media');
+  var inst = null;
+  var engStat = document.getElementById('fcEngStat');
+  if(FF.inst){ if(engStat) engStat.textContent = '· 本地引擎已就绪'; }
+  else setNote('media', '正在加载本地音视频引擎（首次下载约 31MB，之后走浏览器缓存）…');
+  try{
+    inst = await getFFmpeg();
+    if(engStat) engStat.textContent = '· 本地引擎已就绪';
+    setNote('media', '');
+  }catch(e){
+    st.busy = false; render('media');
+    setNote('media', '音视频引擎加载失败：' + ((e && e.message) || e) + '（请确认网络后重试）');
+    return;
+  }
+  try{
+    for(var i = 0; i < st.items.length; i++){
+      var it = st.items[i];
+      it.status = 'run'; it.pct = 0; it.msg = '正在读取媒体信息…'; it._t0 = Date.now(); render('media');
+      try{
+        if(!it.info){ FF.logs.length = 0; it.info = await probeMedia(it, inst); }
+        if(!it.info.vcodec && !it.info.acodec) throw new Error('读不出这个文件的音视频信息（可能文件损坏或格式不常见）');
+        it.msg = '正在转换…'; render('media');
+        await yieldUI();
+        await convertOneMedia(it, inst, st);
+      }catch(e){
+        it.status = 'err';
+        var m = (e && e.message) ? e.message : String(e);
+        var tail = FF.logs.slice(-2).join(' ').trim();
+        if(tail && !e.fc && m.length < 80) m += '（' + tail.slice(0, 120) + '）';
+        it.msg = '转换失败：' + m.slice(0, 260);
+      }
+      render('media');
+    }
+  } finally { st.busy = false; FF.cur = null; render('media'); }
+}
+
+/* ============================================================
+   8. 事件绑定
+   ============================================================ */
+/* 分段切换 */
+$$('.fc-segbtn').forEach(function(b){
+  b.addEventListener('click', function(){
+    var m = b.dataset.mode;
+    $$('.fc-segbtn').forEach(function(x){ x.classList.toggle('on', x === b); });
+    $$('.fc-sec').forEach(function(s){ s.classList.toggle('on', s.dataset.mode === m); });
+    window.scrollTo(0, 0);
+  });
+});
+
+/* 拖放 */
+['image', 'media', 'doc'].forEach(bindDrop);
+
+/* 图片选项 */
+bindChips('fcImgFmt', function(v){
+  S.image.fmt = v;
+  var showQ = (v === 'jpg' || v === 'webp' || v === 'pdf');
+  var row = document.getElementById('fcImgQRow');
+  if(row) row.style.display = showQ ? '' : 'none';
+  invalidate('image');
+});
+bindChips('fcImgSide', function(v){
+  S.image.side = +v || 0;
+  invalidate('image');
+});
+(function(){
+  var q = document.getElementById('fcImgQ'), qv = document.getElementById('fcImgQv');
+  if(!q) return;
+  q.addEventListener('input', function(){ if(qv) qv.textContent = q.value; });
+  q.addEventListener('change', function(){ S.image.q = +q.value || 90; invalidate('image'); });
+})();
+
+/* 音视频选项 */
+bindChips('fcMedFmt', function(v){ S.media.fmt = v; invalidate('media'); });
+bindChips('fcMedQ', function(v){ S.media.quality = v; invalidate('media'); });
+bindChips('fcMedRes', function(v){ S.media.res = +v || 0; invalidate('media'); });
+
+/* 文档选项 */
+bindChips('fcDocFmt', function(v){ S.doc.fmt = v; invalidate('doc'); });
+
+/* 主按钮 */
+goEls.image.addEventListener('click', function(){ runImage(); });
+goEls.media.addEventListener('click', function(){ runMedia(); });
+goEls.doc.addEventListener('click', function(){ runDoc(); });
+
+/* 全部下载 */
+zipEls.image.addEventListener('click', function(){ zipDownload('image'); });
+zipEls.media.addEventListener('click', function(){ zipDownload('media'); });
+zipEls.doc.addEventListener('click', function(){ zipDownload('doc'); });
+
+/* 清空 */
+function clearMode(mode){
+  var st = S[mode];
+  if(st.busy) return;
+  st.items = []; st.out = null;
+  setNote(mode, '');
+  render(mode);
+}
+clearEls.image.addEventListener('click', function(){ clearMode('image'); });
+clearEls.media.addEventListener('click', function(){ clearMode('media'); });
+clearEls.doc.addEventListener('click', function(){ clearMode('doc'); });
+
+/* 队列点击（事件委托） */
+['image', 'media', 'doc'].forEach(function(mode){
+  qEls[mode].addEventListener('click', function(e){
+    var t = e.target.closest ? e.target.closest('button') : null;
+    if(!t) return;
+    var act = t.dataset.act;
+    var st = S[mode];
+    if(t.dataset.agg){
+      if(act === 'dl' && st.out) downloadBlob(st.out.blob, st.out.name);
+      return;
+    }
+    var box = t.closest('.fc-item');
+    if(!box) return;
+    var id = +box.dataset.id;
+    var it = st.items.filter(function(x){ return x.id === id; })[0];
+    if(!it) return;
+    if(act === 'dl' && it.out && it.out.kind === 'file') downloadBlob(it.out.blob, it.out.name);
+    if(act === 'print' && it.out && it.out.kind === 'print') openPrint(it.out);
+    if(act === 'rm'){
+      if(st.busy) return;
+      st.items = st.items.filter(function(x){ return x !== it; });
+      if(mode === 'image' && st.fmt === 'pdf') st.out = null;
+      render(mode);
+    }
+  });
+});
+
+/* 打印预览层 */
+$('#fcPrintGo').addEventListener('click', function(){ try{ window.print(); }catch(e){} });
+$('#fcPrintClose').addEventListener('click', closePrint);
+$('#fcPrintMask').addEventListener('click', function(e){ if(e.target === this) closePrint(); });
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && !$('#fcPrintMask').hidden) closePrint();
+});
+
+/* 每秒刷新进行中条目的耗时（仅音视频会有长任务） */
+setInterval(function(){
+  if(!FF.cur) return;
+  var el = document.querySelector('#fcQMedia .fc-item[data-id="' + FF.cur.id + '"] .fc-elapsed');
+  if(el && FF.cur._t0) el.textContent = ' · 已用 ' + Math.round((Date.now() - FF.cur._t0) / 1000) + ' 秒';
+}, 1000);
+
+/* 初始渲染 */
+['image', 'media', 'doc'].forEach(render);
+
+/* 暴露给测试（不影响功能） */
+window.__fc = { S: S, mdToHtml: mdToHtml, htmlToText: htmlToText, htmlToMarkdown: htmlToMarkdown, makeDocx: makeDocx, buildImagePdf: buildImagePdf, makeZip: makeZip };
+
+})();
+</script>
+</body>
+</html>

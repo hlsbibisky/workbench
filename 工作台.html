@@ -700,7 +700,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261222a';
+const WB_THIS_VER='20261223a';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -795,11 +795,12 @@ const MODULES = {
   },
   tools: {
     title:'工具', note:'效率 · 小工具', group:'other',
-    /* 工具一多，平铺标签就找不着。按用途分三类，进模块先看目录卡片；进具体工具后顶部仍有
+    /* 工具一多，平铺标签就找不着。按用途分四类，进模块先看目录卡片；进具体工具后顶部仍有
        带分类的分组切换条（见 wbShowToolDir / wbRenderToolNav）。 */
     cats:[
       {id:'read', name:'阅读',     note:'读进来 · 听进去'},
       {id:'sum',  name:'总结分析', note:'帮你看懂 · 说清楚'},
+      {id:'file', name:'格式转换', note:'图片 · 音视频 · 文档互转'},
       {id:'div',  name:'占卜风水', note:'问卦 · 解梦 · 看宅'},
     ],
     sub:[
@@ -811,6 +812,7 @@ const MODULES = {
       {id:'qigua', name:'六爻起卦', type:'iframe', src:'起卦.html', status:'online', cat:'div', icon:'hex', blurb:'铜钱摇卦 · 纳甲六亲 · AI 解卦', note:'铜钱投掷起卦 · 京房纳甲 · 六亲六神 · 本卦变卦 · AI 解读'},
       {id:'jiemeng', name:'周公解梦', type:'iframe', src:'周公解梦.html', status:'online', cat:'div', icon:'moon', blurb:'写下梦 · 只引有出处的古籍 · 标明推测', note:'写下梦 · 只引有出处的古籍 · 标出 AI 的推测 · 可以一直追问'},
       {id:'huxing', name:'户型检测', type:'iframe', src:'风水.html', status:'online', cat:'div', icon:'home', blurb:'上传户型图 · 八宅九星 · 门主灶堪舆', note:'上传户型图 · 八宅九星与门主灶堪舆评估 · 可继续追问'},
+      {id:'convert', name:'格式转换', type:'iframe', src:'格式转换.html', status:'online', cat:'file', icon:'convert', blurb:'图片 / 音视频 / 文档互转 · 本地处理 · 不限次 · 无广告', note:'图片 · 音视频 · 文档文本互相转换 · 完全本地处理 · 不限次 · 无广告'},
     ]
   },
   /* 题库（2026-11-04 新增）：把散在各处的记忆/训练题库收拢到一处。
@@ -925,7 +927,8 @@ const TOOL_ICONS = {
   cards:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="3.5" width="11" height="17" rx="2"/><path d="M12 8l1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 14l-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z"/></svg>',
   hex:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 10h5.5M14.5 10H19M5 14h14M5 18h5.5M14.5 18H19"/></svg>',
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M17.5 4.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>',
-  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>'
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
+  convert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4.5 17.5 8 14 11.5"/><path d="M20 16H6M10 12.5 6.5 16l3.5 3.5"/></svg>'
 };
 
 /* 外壳没有全局转义函数（页内脚本里的 esc 在独立作用域），这里自带一个 */
