@@ -700,7 +700,7 @@ function wbLoadSupaFallback(){
 /* ⚠ 版本号必须在脚本顶部声明：下方的初始化 selectModule('inner') 会立刻经 wbIframeSrc() 读取它，
    若声明在后，const 的 TDZ 会抛 ReferenceError 并中断整段脚本
    —— 这正是「工作台打不开、所有子页都不加载」的直接原因。 */
-const WB_THIS_VER='20261223a';
+const WB_THIS_VER='20261225a';
 /* 抽屉菜单：手机端汉堡按钮打开/关闭，主区域点击/侧栏外点击也会关闭 */
 (function(){
   function close(){ document.body.classList.remove('menu-open'); }
@@ -807,6 +807,7 @@ const MODULES = {
       {id:'reading', name:'AI伴读', type:'iframe', src:'AI伴读.html', status:'online', cat:'read', icon:'book', blurb:'贴一段文字 · 贴着原文细读 · 换视角追问', note:'贴一段文字 · 贴着原文细读 · 换视角 · 陪你一路追问'},
       {id:'tingshu', name:'听书', type:'iframe', src:'听书.html', status:'online', cat:'read', icon:'headphones', blurb:'粘贴文字 · 朗读 · 逐句高亮 · 随口开始', note:'文字 / EPUB / MOBI / AZW3 / PDF / Word 导入 · 神经语音朗读 · 逐句高亮'},
       {id:'yanwai', name:'Ta在说什么', type:'iframe', src:'Ta在说什么.html', status:'online', cat:'sum', icon:'chat', blurb:'粘贴聊天记录 · 译出对方真正想说的话', note:'粘贴聊天记录 · 翻译出对方真正想说的话'},
+      {id:'chatana', name:'聊天记录分析', type:'iframe', src:'聊天记录分析.html', status:'online', cat:'sum', icon:'chart', blurb:'粘贴聊天记录 · 本地统计 · AI 关系分析报告', note:'粘贴 / 导入聊天记录 · 本地统计谁更主动、活跃时段、高频词 · AI 写一份关系分析报告'},
       {id:'media', name:'音视频总结', type:'iframe', src:'音视频总结.html', status:'online', cat:'sum', icon:'film', blurb:'上传音视频 · 转写 · 总结 · 朗读语音', note:'上传音视频 · 自动转写 · 总结 + 朗读语音'},
       {id:'tarot', name:'塔罗占卜', type:'iframe', src:'塔罗.html', status:'online', cat:'div', icon:'cards', blurb:'古牌真图 · 6 种牌阵 · 亲手抽牌 · AI 解读', note:'4 套公有领域古牌真图 · 6 种牌阵 · 亲手抽牌翻开 · AI 解读'},
       {id:'qigua', name:'六爻起卦', type:'iframe', src:'起卦.html', status:'online', cat:'div', icon:'hex', blurb:'铜钱摇卦 · 纳甲六亲 · AI 解卦', note:'铜钱投掷起卦 · 京房纳甲 · 六亲六神 · 本卦变卦 · AI 解读'},
@@ -894,6 +895,10 @@ window.addEventListener('message', e=>{
     wbJumpBarShow(!!d.show);
     try{ if(e.source) e.source.postMessage({type:'wb-jumpbar-ok'},'*'); }catch(err){}
   }
+  /* 子页（聊天记录分析等）请求打开全局 🤖 AI 接口面板：保存后本页 iframe 会刷新，子页草稿在 sessionStorage 里不丢 */
+  else if(d.type==='wb-open-ai'){
+    try{ openGlobalAi(); }catch(err){}
+  }
 });
 
 /* ===== 子页悬浮「最上 / 最下」按钮（外壳层，始终停在屏幕右下角） ===== */
@@ -928,7 +933,8 @@ const TOOL_ICONS = {
   hex:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 10h5.5M14.5 10H19M5 14h14M5 18h5.5M14.5 18H19"/></svg>',
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M17.5 4.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>',
   home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>',
-  convert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4.5 17.5 8 14 11.5"/><path d="M20 16H6M10 12.5 6.5 16l3.5 3.5"/></svg>'
+  convert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4.5 17.5 8 14 11.5"/><path d="M20 16H6M10 12.5 6.5 16l3.5 3.5"/></svg>',
+  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M8 16v-4.5M12 16V8M16 16v-2.5M20 16V5.5"/></svg>'
 };
 
 /* 外壳没有全局转义函数（页内脚本里的 esc 在独立作用域），这里自带一个 */
@@ -1021,6 +1027,18 @@ function selectSub(modKey, subId){
     subEl.style.display = '';
   }
   subEl.querySelectorAll('.subtab').forEach(t=> t.classList.toggle('active', t.dataset.id === subId));
+  /* 手机端分组条是横滑的：选中的工具胶囊自动滚进可见范围，别让当前项藏在屏幕外 */
+  (function(){
+    const at = subEl.querySelector('.subtab.active');
+    if(!at || subEl.scrollWidth <= subEl.clientWidth + 4) return;
+    const sr = subEl.getBoundingClientRect(), ar = at.getBoundingClientRect();
+    const sticky = subEl.querySelector('.toolhome');
+    const leftPad = sticky && getComputedStyle(sticky).position === 'sticky' ? sticky.offsetWidth + 14 : 0;
+    const visLeft = sr.left + leftPad, visRight = sr.right;
+    if(ar.left >= visLeft && ar.right <= visRight) return;
+    const target = subEl.scrollLeft + (ar.left - visLeft) - Math.max(0, (visRight - visLeft - ar.width) / 2);
+    try{ subEl.scrollTo({ left: Math.max(0, target), behavior: 'smooth' }); }catch(e){ subEl.scrollLeft = Math.max(0, target); }
+  })();
 
   /* 面包屑（模块名与子页同名时只写一次，别出现「今日安排 › 今日安排」） */
   crumbEl.innerHTML = (m.title === s.name)
