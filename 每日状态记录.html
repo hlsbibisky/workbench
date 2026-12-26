@@ -180,6 +180,41 @@
     .nav{justify-content:center;}
     .tools{justify-content:center;flex-wrap:wrap;}
   }
+  /* ===== 按 60 甲子并排看 ===== */
+  .viewseg{ display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
+  .viewseg button{ border:0; background:#fff; color:var(--sub); padding:7px 13px; font-size:13px; cursor:pointer; line-height:1.3; }
+  .viewseg button+button{ border-left:1px solid var(--line); }
+  .viewseg button.on{ background:var(--accent); color:#fff; font-weight:600; }
+  body.mode-azi .nav{ display:none; }
+  .az-grid{ display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:5px; margin:0 2px 14px; }
+  .az-g{ padding:5px 0; border:1px solid var(--line); background:var(--card); border-radius:8px; font-size:12.5px; color:var(--sub); cursor:pointer; letter-spacing:.5px; transition:.12s; text-align:center; }
+  .az-g:hover{ border-color:var(--accent); color:var(--accent); }
+  .az-g.on{ background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  .az-g.today{ box-shadow:inset 0 0 0 1.5px var(--noted); color:var(--noted); }
+  .az-g.today.on{ color:#fff; }
+  .az-info{ margin:2px 4px 12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .az-title{ font-size:17px; font-weight:700; color:var(--ink); letter-spacing:1px; }
+  .az-sub{ font-weight:400; font-size:12px; color:var(--sub); margin-left:10px; letter-spacing:0; }
+  .az-sub b{ color:var(--noted); }
+  .az-reset{ border:1px solid var(--line); background:#fff; border-radius:8px; font-size:12px; color:var(--sub); padding:3px 9px; cursor:pointer; }
+  .az-reset:hover{ border-color:var(--accent); color:var(--accent); }
+  .az-idx{ display:inline-block; margin-top:5px; font-size:11px; color:var(--sub); border:1px dashed var(--line); border-radius:9px; padding:0 7px; }
+  .az-card .gongli{ font-size:14px; }
+  .az-card .datecol{ flex:0 0 156px; min-width:156px; }
+  .datecol .ganzhi[data-azi]{ cursor:pointer; display:inline-block; border-bottom:1px dotted #dcc7b3; }
+  .datecol .ganzhi[data-azi]:hover{ color:#8f4f2f; border-bottom-color:var(--accent); }
+  .az-card textarea{ min-height:36px; overflow:hidden; }
+  .az-more{ text-align:center; margin:14px 0 4px; }
+  #azMore{ border:1px solid var(--line); background:#fff; color:var(--accent2); padding:7px 18px; border-radius:10px; font-size:13px; cursor:pointer; }
+  #azMore:hover{ border-color:var(--accent2); }
+  #azMore:disabled{ color:var(--sub); cursor:default; }
+  @media (max-width:680px){
+    .az-card .datecol{ flex:0 0 auto; min-width:0; width:100%; }
+    .az-grid{ gap:4px; }
+    .az-g{ font-size:11.5px; letter-spacing:0; padding:4px 0; border-radius:7px; }
+    .az-title{ font-size:16px; }
+    .az-sub{ display:block; margin-left:0; font-size:11.5px; }
+  }
 </style>
 </head>
 <body>
@@ -212,6 +247,10 @@
 </script>
 <div class="wrap">
   <div class="bar">
+    <div class="viewseg" id="viewSeg">
+      <button data-v="date" class="on">按日期</button>
+      <button data-v="azi">按甲子</button>
+    </div>
     <div class="nav">
       <button id="prev" title="上一干支月">‹</button>
       <div class="title" id="title"></div>
@@ -225,6 +264,12 @@
   </div>
 
   <div class="summary" id="summary"></div>
+  <div id="azwrap" style="display:none">
+    <div class="az-info" id="azInfo"></div>
+    <div class="az-grid" id="azGrid"></div>
+    <div id="azList"></div>
+    <div class="az-more"><button id="azMore">再看更早 5 轮</button></div>
+  </div>
   <div id="list"></div>
 
   <footer>
@@ -384,6 +429,171 @@ function dkey(y,m,d){ return `${y}-${String(m).padStart(2,'0')}-${String(d).padS
 
 /* ---------- 渲染 ---------- */
 let anchor=new Date(); // 当前所在干支月的锚点日期
+let viewMode='date';   // 'date' 按日期滚动 ／ 'azi' 按 60 甲子并排（同干支日、往期五轮）
+let aziIdx=null;       // 当前选中的日干支：0=甲子 … 59=癸亥
+const AZ_STEP=5, AZ_MAX=25;
+let aziRounds=AZ_STEP;
+
+function gzIdxOf(y,m,d){ return ((jdn(y,m,d)+49)%60+60)%60; }
+function addDays(base,n){ const d=new Date(base); d.setDate(d.getDate()+n); return d; }
+function hasNote(obj,key){ return !!((obj.records[key]||'').trim() || (obj.tags[key]||[]).length || (obj.stags[key]||[]).length); }
+
+/* 一张「某一天」的卡片：日期列 + 标签条 + 输入框 + 两个标签选择器（两种视图共用） */
+function buildDayRow(obj,y,m,d,opt){
+  opt=opt||{};
+  const key=dkey(y,m,d);
+  const term=termOn(y,m,d);
+  const text=(obj.records[key]||'');
+  const now=new Date(); now.setHours(0,0,0,0);
+  const isToday=(y===now.getFullYear() && m===now.getMonth()+1 && d===now.getDate());
+  const wd=WEEK[new Date(y,m-1,d).getDay()];
+
+  const row=document.createElement('div');
+  row.className='day'+(hasNote(obj,key)?' noted':'')+(isToday?' today':'')+(opt.azi?' az-card':'');
+  row.dataset.key=key;
+
+  /* 左侧日期列 */
+  const datecol=document.createElement('div');
+  datecol.className='datecol';
+  if(opt.azi){
+    const mi=gzMonthInfo(y,m,d);
+    datecol.innerHTML=
+      `<div class="gongli">${y}年${m}月${d}日 ${wd}</div>`+
+      `<div class="ganzhi">${ganzhiYear(mi.gy)}年 · ${mi.ganzhi}月</div>`+
+      (term?`<div class="term">${term}</div>`:'')+
+      `<div class="az-idx">${opt.k===0?'最近一轮':'前 '+opt.k+' 轮'}${isToday?' · 今天':''}</div>`;
+  }else{
+    datecol.innerHTML=
+      `<div class="gongli">${m}月${d}日 ${wd}</div>`+
+      `<div class="ganzhi" data-azi="${gzIdxOf(y,m,d)}" title="点这里，看同一个干支日的往期">${ganzhiDay(y,m,d)}日</div>`+
+      (term?`<div class="term">${term}</div>`:'');
+  }
+  row.appendChild(datecol);
+
+  /* 右侧主体 */
+  const bodycol=document.createElement('div');
+  bodycol.className='bodycol';
+
+  // 已选标签（横排在编辑框上方）：先驱动力（橘），全部显示完后再显示状态标签（青绿）
+  const strip=document.createElement('div');
+  strip.className='tagstrip';
+  function hasAny(){ return (obj.tags[key]||[]).length || (obj.stags[key]||[]).length; }
+  function syncNoted(){
+    row.classList.toggle('noted', !!((obj.records[key]||'').trim()) || !!hasAny());
+  }
+  function makeChip(i,kind){
+    const c=document.createElement('span');
+    c.className='chip'+(kind==='s'?' st':'');
+    c.innerHTML=`${(kind==='s'?STATES:DRIVERS_S)[i]}<span class="x">×</span>`;
+    c.title=(kind==='s'?STATES:DRIVERS)[i];   /* 悬停看完整名 */
+    c.onclick=()=>removeTag(kind,i);
+    return c;
+  }
+  function removeTag(kind,i){
+    if(kind==='d'){
+      let arr=(obj.tags[key]||[]).filter(x=>x!==i);
+      if(arr.length) obj.tags[key]=arr; else delete obj.tags[key];
+    }else{
+      if(!obj.stags) obj.stags={};
+      let arr=(obj.stags[key]||[]).filter(x=>x!==i);
+      if(arr.length) obj.stags[key]=arr; else delete obj.stags[key];
+    }
+    saveAll(obj);
+    refreshStrip();
+    syncNoted();
+    row.querySelectorAll('.tagbtn').forEach(b=>{ if(b.dataset.kind===kind && +b.dataset.i===i) b.classList.remove('on'); });
+  }
+  function refreshStrip(){
+    strip.querySelectorAll('.chip').forEach(c=>c.remove());
+    (obj.tags[key]||[]).forEach(i=>strip.appendChild(makeChip(i,'d')));    /* 驱动力在前 */
+    (obj.stags[key]||[]).forEach(i=>strip.appendChild(makeChip(i,'s')));   /* 状态标签在后 */
+    strip.style.display = hasAny() ? '' : 'none';
+  }
+  refreshStrip();
+  bodycol.appendChild(strip);
+
+  // 编辑框
+  const ta=document.createElement('textarea');
+  ta.placeholder='记录这一天……';
+  ta.value=text;
+  const savedTip=document.createElement('div');
+  savedTip.className='saved'; savedTip.textContent='已保存';
+  let timer=null;
+  ta.addEventListener('input',()=>{
+    obj.records[key]=ta.value;
+    const ok=saveAll(obj);
+    syncNoted();
+    savedTip.textContent = ok ? '已保存' : '未保存！本机存储已满，请复制备份';
+    savedTip.classList.toggle('fail', !ok);
+    savedTip.classList.add('show');
+    clearTimeout(timer);
+    if(ok) timer=setTimeout(()=>savedTip.classList.remove('show'),1200);
+    if(opt.azi){ ta.style.height='auto'; ta.style.height=Math.max(ta.scrollHeight,36)+'px'; }
+  });
+  bodycol.appendChild(ta);
+
+  // 标签选项（折叠式小下拉框，展开后平铺选项）——驱动力一个、状态一个
+  function toggleTag(kind,i,btn){
+    if(kind==='d'){
+      let arr=obj.tags[key]||[];
+      if(arr.includes(i)) arr=arr.filter(x=>x!==i); else arr=[...arr,i];
+      if(arr.length) obj.tags[key]=arr; else delete obj.tags[key];
+    }else{
+      if(!obj.stags) obj.stags={};
+      let arr=obj.stags[key]||[];
+      if(arr.includes(i)) arr=arr.filter(x=>x!==i); else arr=[...arr,i];
+      if(arr.length) obj.stags[key]=arr; else delete obj.stags[key];
+    }
+    saveAll(obj);
+    btn.classList.toggle('on');
+    refreshStrip();
+    syncNoted();
+  }
+  function buildPicker(title,names,kind,groupDefs,fulls){
+    const picker=document.createElement('details');
+    picker.className='picker';
+    const sum=document.createElement('summary');
+    sum.textContent=title;
+    picker.appendChild(sum);
+    const pick=document.createElement('div');
+    pick.className='tagpick';
+    groupDefs.forEach(gd=>{
+      const tg=document.createElement('div'); tg.className='tgroup';
+      const g=document.createElement('span'); g.className='grp'; g.textContent=gd.title+'：';
+      tg.appendChild(g);
+      const chips=document.createElement('div'); chips.className='chips';   /* 标签独立容器：换行悬挂对齐 */
+      gd.idx.forEach(i=>{
+        const arr = kind==='d' ? (obj.tags[key]||[]) : (obj.stags[key]||[]);
+        const b=document.createElement('button');
+        b.className='tagbtn'+(kind==='s'?' st':'')+(arr.includes(i)?' on':'');
+        b.dataset.kind=kind; b.dataset.i=i;
+        b.textContent=names[i];
+        if(fulls && fulls[i]) b.title=fulls[i];   /* 悬停看完整名 */
+        b.onclick=()=>toggleTag(kind,i,b);
+        chips.appendChild(b);
+      });
+      tg.appendChild(chips);
+      pick.appendChild(tg);
+    });
+    picker.appendChild(pick);
+    return picker;
+  }
+  const prow=document.createElement('div');
+  prow.className='pickerrow';
+  prow.appendChild(buildPicker('选择驱动力标签',DRIVERS_S,'d',[
+    {title:'积极驱动力', idx:[0,1,2,3,4]},
+    {title:'过度驱动力', idx:[5,6,7,8,9]}
+  ],DRIVERS));
+  prow.appendChild(buildPicker('选择状态标签',STATES,'s',[
+    {title:'积极状态', idx:[2,3,4,6,7,8,12,13,16,17,18,22,23,29,30,32,34,35,38,39,44,45,48,51,59]},
+    {title:'其他状态', idx:[0,1,5,9,10,11,14,15,19,20,21,24,25,26,27,28,31,33,36,37,40,41,42,43,46,47,49,50,52,53,54,55,56,57,58,60]}
+  ],null));
+  bodycol.appendChild(prow);
+
+  bodycol.appendChild(savedTip);
+  row.appendChild(bodycol);
+  return row;
+}
 
 function render(){
   const obj=loadAll();
@@ -419,155 +629,105 @@ function render(){
   });
   for(const cur of allDays){
     const y=cur.getFullYear(), m=cur.getMonth()+1, d=cur.getDate();
-    const key=dkey(y,m,d);
-    const term=termOn(y,m,d);
-    const text=(obj.records[key]||'');
-    const tags=(obj.tags[key]||[]);
-    const stags=(obj.stags[key]||[]);
-    if(text.trim() || tags.length || stags.length) notedCount++;
-    const isToday = y===today.getFullYear() && m===today.getMonth()+1 && d===today.getDate();
-
-    const row=document.createElement('div');
-    row.className='day'+((text.trim()||tags.length||stags.length)?' noted':'')+(isToday?' today':'');
-    row.dataset.key=key;
-
-    /* 左侧日期列（紧凑：日期+星期一行，干支日一行） */
-    const datecol=document.createElement('div');
-    datecol.className='datecol';
-    const wd=WEEK[cur.getDay()];
-    datecol.innerHTML=
-      `<div class="gongli">${m}月${d}日 ${wd}</div>`+
-      `<div class="ganzhi">${ganzhiDay(y,m,d)}日</div>`+
-      (term?`<div class="term">${term}</div>`:'');
-    row.appendChild(datecol);
-
-    /* 右侧主体 */
-    const bodycol=document.createElement('div');
-    bodycol.className='bodycol';
-
-    // 已选标签（横排在编辑框上方）：先驱动力（橘），全部显示完后再显示状态标签（青绿）
-    const strip=document.createElement('div');
-    strip.className='tagstrip';
-    function hasAny(){ return (obj.tags[key]||[]).length || (obj.stags[key]||[]).length; }
-    function syncNoted(){
-      row.classList.toggle('noted', !!((obj.records[key]||'').trim()) || !!hasAny());
-    }
-    function makeChip(i,kind){
-      const c=document.createElement('span');
-      c.className='chip'+(kind==='s'?' st':'');
-      c.innerHTML=`${(kind==='s'?STATES:DRIVERS_S)[i]}<span class="x">×</span>`;
-      c.title=(kind==='s'?STATES:DRIVERS)[i];   /* 悬停看完整名 */
-      c.onclick=()=>removeTag(kind,i);
-      return c;
-    }
-    function removeTag(kind,i){
-      if(kind==='d'){
-        let arr=(obj.tags[key]||[]).filter(x=>x!==i);
-        if(arr.length) obj.tags[key]=arr; else delete obj.tags[key];
-      }else{
-        if(!obj.stags) obj.stags={};
-        let arr=(obj.stags[key]||[]).filter(x=>x!==i);
-        if(arr.length) obj.stags[key]=arr; else delete obj.stags[key];
-      }
-      saveAll(obj);
-      refreshStrip();
-      syncNoted();
-      row.querySelectorAll('.tagbtn').forEach(b=>{ if(b.dataset.kind===kind && +b.dataset.i===i) b.classList.remove('on'); });
-    }
-    function refreshStrip(){
-      strip.querySelectorAll('.chip').forEach(c=>c.remove());
-      (obj.tags[key]||[]).forEach(i=>strip.appendChild(makeChip(i,'d')));    /* 驱动力在前 */
-      (obj.stags[key]||[]).forEach(i=>strip.appendChild(makeChip(i,'s')));   /* 状态标签在后 */
-      strip.style.display = hasAny() ? '' : 'none';
-    }
-    refreshStrip();
-    bodycol.appendChild(strip);
-
-    // 编辑框
-    const ta=document.createElement('textarea');
-    ta.placeholder='记录这一天……';
-    ta.value=text;
-    const savedTip=document.createElement('div');
-    savedTip.className='saved'; savedTip.textContent='已保存';
-    let timer=null;
-    ta.addEventListener('input',()=>{
-      obj.records[key]=ta.value;
-      const ok=saveAll(obj);
-      syncNoted();
-      savedTip.textContent = ok ? '已保存' : '未保存！本机存储已满，请复制备份';
-      savedTip.classList.toggle('fail', !ok);
-      savedTip.classList.add('show');
-      clearTimeout(timer);
-      if(ok) timer=setTimeout(()=>savedTip.classList.remove('show'),1200);
-    });
-    bodycol.appendChild(ta);
-
-    // 标签选项（折叠式小下拉框，展开后平铺选项）——驱动力一个、状态一个
-    function toggleTag(kind,i,btn){
-      if(kind==='d'){
-        let arr=obj.tags[key]||[];
-        if(arr.includes(i)) arr=arr.filter(x=>x!==i); else arr=[...arr,i];
-        if(arr.length) obj.tags[key]=arr; else delete obj.tags[key];
-      }else{
-        if(!obj.stags) obj.stags={};
-        let arr=obj.stags[key]||[];
-        if(arr.includes(i)) arr=arr.filter(x=>x!==i); else arr=[...arr,i];
-        if(arr.length) obj.stags[key]=arr; else delete obj.stags[key];
-      }
-      saveAll(obj);
-      btn.classList.toggle('on');
-      refreshStrip();
-      syncNoted();
-    }
-    function buildPicker(title,names,kind,groupDefs,fulls){
-      const picker=document.createElement('details');
-      picker.className='picker';
-      const sum=document.createElement('summary');
-      sum.textContent=title;
-      picker.appendChild(sum);
-      const pick=document.createElement('div');
-      pick.className='tagpick';
-      groupDefs.forEach(gd=>{
-        const tg=document.createElement('div'); tg.className='tgroup';
-        const g=document.createElement('span'); g.className='grp'; g.textContent=gd.title+'：';
-        tg.appendChild(g);
-        const chips=document.createElement('div'); chips.className='chips';   /* 标签独立容器：换行悬挂对齐 */
-        gd.idx.forEach(i=>{
-          const arr = kind==='d' ? (obj.tags[key]||[]) : (obj.stags[key]||[]);
-          const b=document.createElement('button');
-          b.className='tagbtn'+(kind==='s'?' st':'')+(arr.includes(i)?' on':'');
-          b.dataset.kind=kind; b.dataset.i=i;
-          b.textContent=names[i];
-          if(fulls && fulls[i]) b.title=fulls[i];   /* 悬停看完整名 */
-          b.onclick=()=>toggleTag(kind,i,b);
-          chips.appendChild(b);
-        });
-        tg.appendChild(chips);
-        pick.appendChild(tg);
-      });
-      picker.appendChild(pick);
-      return picker;
-    }
-    const prow=document.createElement('div');
-    prow.className='pickerrow';
-    prow.appendChild(buildPicker('选择驱动力标签',DRIVERS_S,'d',[
-      {title:'积极驱动力', idx:[0,1,2,3,4]},
-      {title:'过度驱动力', idx:[5,6,7,8,9]}
-    ],DRIVERS));
-    prow.appendChild(buildPicker('选择状态标签',STATES,'s',[
-      {title:'积极状态', idx:[2,3,4,6,7,8,12,13,16,17,18,22,23,29,30,32,34,35,38,39,44,45,48,51,59]},
-      {title:'其他状态', idx:[0,1,5,9,10,11,14,15,19,20,21,24,25,26,27,28,31,33,36,37,40,41,42,43,46,47,49,50,52,53,54,55,56,57,58,60]}
-    ],null));
-    bodycol.appendChild(prow);
-
-    bodycol.appendChild(savedTip);
-    row.appendChild(bodycol);
-    list.appendChild(row);
+    if(hasNote(obj,dkey(y,m,d))) notedCount++;
+    list.appendChild(buildDayRow(obj,y,m,d,{}));
   }
 
   document.getElementById('summary').innerHTML=
     `本干支月（${R.ganzhi}月）共 <b>${total}</b> 天，已记录状态 <b>${notedCount}</b> 天。`;
 }
+
+/* ---------- 按 60 甲子 并排看：选定一个日干支 → 最近几轮（每 60 天一遇），一轮一张卡 ---------- */
+function renderAzi(){
+  const obj=loadAll();
+  window.__obj=obj;
+  const now=new Date(); now.setHours(0,0,0,0);
+  const ti=gzIdxOf(now.getFullYear(),now.getMonth()+1,now.getDate());
+  if(aziIdx==null) aziIdx=ti;
+
+  /* 六十甲子一览（点谁看谁；今天那一格描绿边） */
+  const grid=document.getElementById('azGrid');
+  if(grid.childElementCount!==60){
+    let h='';
+    for(let i=0;i<60;i++){
+      h+=`<button class="az-g" data-i="${i}" title="${i===ti?'今天':'看这个干支日的往期'}">${GAN[i%10]+ZHI[i%12]}</button>`;
+    }
+    grid.innerHTML=h;
+  }
+  const gkids=grid.children;
+  for(let i=0;i<gkids.length;i++){
+    gkids[i].classList.toggle('on', i===aziIdx);
+    gkids[i].classList.toggle('today', i===ti);
+  }
+
+  const off=(ti-aziIdx+60)%60;          // 今天往前退几天，才落到这个干支日
+  const latest=addDays(now,-off);       // 最近的一轮（≤ 今天）
+  const list=document.getElementById('azList');
+  list.innerHTML='';
+  let notedCount=0;
+  for(let k=0;k<aziRounds;k++){
+    const dt=addDays(latest,-60*k);
+    const y=dt.getFullYear(), m=dt.getMonth()+1, d=dt.getDate();
+    if(hasNote(obj,dkey(y,m,d))) notedCount++;
+    list.appendChild(buildDayRow(obj,y,m,d,{azi:true,k:k}));
+  }
+  /* 输入框随内容自适应高度：一屏要对照好几轮，别让每个空格都占半屏 */
+  list.querySelectorAll('textarea').forEach(ta=>{
+    ta.style.height='auto';
+    ta.style.height=Math.max(ta.scrollHeight,36)+'px';
+  });
+
+  const gzName=GAN[aziIdx%10]+ZHI[aziIdx%12];
+  const first=addDays(latest,-60*(aziRounds-1));
+  const fmt=dt=>`${dt.getFullYear()}年${dt.getMonth()+1}月${dt.getDate()}日`;
+  document.getElementById('azInfo').innerHTML=
+    `<div class="az-title">${gzName}日<span class="az-sub">每 60 天一遇 · 列了 ${aziRounds} 轮（${fmt(first)} — ${fmt(latest)}）· 其中有记录 <b>${notedCount}</b> 轮</span></div>`+
+    (aziRounds>AZ_STEP?'<button class="az-reset" id="azReset">收回到最近 '+AZ_STEP+' 轮</button>':'');
+
+  const rst=document.getElementById('azReset');
+  if(rst) rst.onclick=()=>{ aziRounds=AZ_STEP; renderAzi(); };
+  const more=document.getElementById('azMore');
+  if(aziRounds>=AZ_MAX){ more.disabled=true; more.textContent='已列到 '+AZ_MAX+' 轮'; }
+  else{ more.disabled=false; more.textContent='再看更早 '+AZ_STEP+' 轮'; }
+}
+
+/* ---------- 视图切换 ---------- */
+function setView(v, skipRender){
+  viewMode = (v==='azi') ? 'azi' : 'date';
+  document.body.classList.toggle('mode-azi', viewMode==='azi');
+  document.querySelectorAll('#viewSeg button').forEach(b=>b.classList.toggle('on', b.dataset.v===viewMode));
+  document.getElementById('list').style.display = (viewMode==='azi') ? 'none' : '';
+  document.getElementById('azwrap').style.display = (viewMode==='azi') ? '' : 'none';
+  try{ localStorage.setItem('DAILY_VIEW_MODE', viewMode); }catch(e){}
+  if(viewMode==='azi'){
+    if(aziIdx==null){ const t=new Date(); aziIdx=gzIdxOf(t.getFullYear(),t.getMonth()+1,t.getDate()); }
+    renderAzi();
+  }else if(!skipRender){
+    render();
+  }
+}
+document.getElementById('viewSeg').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.v===viewMode) return;
+  setView(b.dataset.v);
+  window.scrollTo({top:0,behavior:'auto'});
+});
+document.getElementById('azGrid').addEventListener('click',e=>{
+  const b=e.target.closest('.az-g'); if(!b) return;
+  const i=+b.dataset.i; if(i===aziIdx) return;
+  aziIdx=i; aziRounds=AZ_STEP;
+  renderAzi();
+});
+document.getElementById('azMore').addEventListener('click',()=>{
+  if(aziRounds<AZ_MAX){ aziRounds=Math.min(AZ_MAX,aziRounds+AZ_STEP); renderAzi(); }
+});
+/* 按日期视图里点「某某日」→ 直接切到按甲子看它的往期 */
+document.getElementById('list').addEventListener('click',e=>{
+  const g=e.target.closest('.ganzhi[data-azi]'); if(!g) return;
+  aziIdx=+g.dataset.azi; aziRounds=AZ_STEP;
+  setView('azi');
+  window.scrollTo({top:0,behavior:'auto'});
+});
 
 /* ---------- 交互 ---------- */
 function stepMonth(dir){
@@ -579,7 +739,11 @@ function stepMonth(dir){
 }
 document.getElementById('prev').onclick=()=>stepMonth(-1);
 document.getElementById('next').onclick=()=>stepMonth(1);
-document.getElementById('today').onclick=()=>{ anchor=new Date(); render(); window.scrollTo({top:0,behavior:'smooth'}); };
+document.getElementById('today').onclick=()=>{
+  if(viewMode==='azi'){ const t=new Date(); aziIdx=gzIdxOf(t.getFullYear(),t.getMonth()+1,t.getDate()); aziRounds=AZ_STEP; renderAzi(); }
+  else { anchor=new Date(); render(); }
+  window.scrollTo({top:0,behavior:'smooth'});
+};
 /* 分类：依据驱动力标签 */
 const POS_SET=new Set([0,1,2,3,4]);
 function classifyTags(tags){
@@ -670,13 +834,19 @@ let SCROLL_TO_KEY=null;
 })();
 function scrollToKey(){
   if(!SCROLL_TO_KEY) return;
+  if(viewMode!=='date') setView('date');
   const row=document.querySelector('.day[data-key="'+SCROLL_TO_KEY+'"]');
   if(row){ setTimeout(()=>{ row.scrollIntoView({behavior:'smooth',block:'center'}); row.style.transition='none'; row.style.background='#fbe9d6'; setTimeout(()=>row.style.background='',1200); }, 100); }
   SCROLL_TO_KEY=null;
 }
 
-render();
-scrollToKey();
+(function initView(){
+  let v='date';
+  try{ v=localStorage.getItem('DAILY_VIEW_MODE')||'date'; }catch(e){}
+  if(SCROLL_TO_KEY) v='date';
+  if(v==='azi'){ setView('azi', true); } else { render(); }
+  scrollToKey();
+})();
 
 /* 一键到最上 / 最下。整月按「今日起环形、昨日收尾」排，所以最后一条通常正是昨天，
    不用再拖进度条到底。瞬时跳转（不用 smooth），跳完给目标卡片闪一下便于认位置。 */
@@ -687,7 +857,7 @@ function wbFlashDay(el){
 }
 function wbJumpEdge(toEnd){
   const sc=document.scrollingElement||document.documentElement;
-  const days=document.querySelectorAll('#list .day');
+  const days=document.querySelectorAll((viewMode==='azi'?'#azList':'#list')+' .day');
   if(!toEnd){
     window.scrollTo({top:0,behavior:'auto'});
     wbFlashDay(days[0]);
