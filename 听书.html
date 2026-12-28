@@ -1553,7 +1553,9 @@ function ttsRequest(sents, voice){
     });
   }).catch(function(err){
     done();
-    if(err && (err.name === 'AbortError' || err.name === 'TimeoutError')) throw new Error('请求超时');
+    if(err && (err.name === 'AbortError' || err.name === 'TimeoutError')){
+      var te = new Error('请求超时'); te.timeout = true; throw te;
+    }
     throw err;
   });
 }
@@ -1564,7 +1566,8 @@ function ttsRetry(sents, voice, tries, delay){
   function attempt(){
     i++;
     return ttsRequest(sents, voice).catch(function(err){
-      if(err && (err.fatal || err.synth)) throw err;   /* 后端明确说失败：不原地重试，交给拆句 */
+      /* 后端明确说失败 / 超时：不原地重试，交给拆句（更小的段更容易合出来） */
+      if(err && (err.fatal || err.synth || err.timeout)) throw err;
       if(i >= tries) throw err;
       return sleep(Math.round(delay * Math.pow(1.7, i - 1))).then(attempt);
     });
@@ -1601,8 +1604,11 @@ function mergeTts(a, b, aCount){
    断网 / 网关超时 / 参数错误不拆，继续往上抛给自动重连；整片都跳过也抛错，不假装成功播静音。 */
 function fetchSents(sents, voice){
   return ttsRetry(sents, voice, 3, 700).catch(function(err0){
-    if(!(err0 && err0.synth)) throw err0;
+    /* 只有「后端说合不出来(err.synth)」或「整组超时(err.timeout)」才拆句；
+       断网 / 网关错误不拆，直接上抛给自动重连 */
+    if(!(err0 && (err0.synth || err0.timeout))) throw err0;
     if(sents.length <= 1){
+      if(!err0.synth) throw err0;   /* 单句超时：上抛，等一会儿整体再来 */
       var raw = String(sents[0] || '').trim();
       var s1 = sanitizeSent(raw);
       if(s1 && s1 !== raw){
