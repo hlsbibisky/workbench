@@ -1377,6 +1377,7 @@ function clearStyling(){
 }
 
 function stopAudio(){
+  stopRetry();
   try{ audio.pause(); }catch(e){}
   if(R.blobUrl){ try{ URL.revokeObjectURL(R.blobUrl); }catch(e){} R.blobUrl = ''; }
   try{ audio.removeAttribute('src'); audio.load(); }catch(e){}
@@ -1511,25 +1512,127 @@ function makeChunks(startIdx){
   return chunks;
 }
 var mem = {}, memKeys = [];
-function fetchChunk(ch, voice){
-  var key = voice + '|' + ch.sents.join('\u0001');
-  if(mem[key]) return mem[key];
+var TTS_TIMEOUT = 35000;    /* 一次请求最多等 35 秒（服务端算完后会缓存，重试时很快拿到） */
+function chunkKey(voice, sents){ return voice + '|' + sents.join('\u0001'); }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function stopRetry(){ if(R.retryTimer){ try{ clearTimeout(R.retryTimer); }catch(e){} R.retryTimer = 0; } }
+
+/* 单次合成请求：带超时；err.synth=true 表示「后端明确说这段合不出来」，断网/网关超时不算 */
+function ttsRequest(sents, voice){
+  var ctrl = null, timer = 0;
+  var opts = { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ voice:voice, sents:sents }) };
+  try{
+    if(window.AbortController){
+      ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, TTS_TIMEOUT);
+    }
+  }catch(e){ ctrl = null; }
+  function done(){ if(timer){ clearTimeout(timer); timer = 0; } }
   /* sharecode 给发布平台的反代验票（会被它吃掉），sc 给后端自己的口令校验 */
-  var p = fetch(API + '/tts?sharecode=' + SHARE + '&sc=' + SHARE, {
-    method:'POST', headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ voice:voice, sents:ch.sents })
-  }).then(function(r){
-    if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP ' + r.status + (t ? ' · ' + t.slice(0, 90) : '')); });
-    return r.json();
-  }).then(function(d){
-    if(!d || !d.ok) throw new Error((d && d.err) || '语音服务返回异常');
-    var bin = atob(d.audio), u8 = new Uint8Array(bin.length);
-    for(var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    return { blob:new Blob([u8], { type:'audio/mpeg' }), s:d.s, w:d.w, dur:d.dur };
+  return fetch(API + '/tts?sharecode=' + SHARE + '&sc=' + SHARE, opts).then(function(r){
+    done();
+    if(!r.ok){
+      return r.text().then(function(t){
+        var msg = '', parsed = null;
+        try{ parsed = JSON.parse(t); }catch(e){}
+        if(parsed && typeof parsed === 'object' && parsed.ok === false) msg = String(parsed.err || parsed.error || '');
+        if(!msg) msg = String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+        var err = new Error('HTTP ' + r.status + (msg ? ' · ' + msg.slice(0, 90) : ''));
+        err.status = r.status;
+        err.synth = !!(parsed && parsed.ok === false);
+        if(r.status === 400 || r.status === 403 || r.status === 413) err.fatal = true;
+        throw err;
+      });
+    }
+    return r.json().then(function(d){
+      if(!d || !d.ok) throw new Error((d && d.err) || '语音服务返回异常');
+      var bin = atob(d.audio), u8 = new Uint8Array(bin.length);
+      for(var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return { blob:new Blob([u8], { type:'audio/mpeg' }), s:d.s || [], w:d.w || [], dur:(+d.dur || 0), voice:d.voice };
+    });
+  }).catch(function(err){
+    done();
+    if(err && (err.name === 'AbortError' || err.name === 'TimeoutError')) throw new Error('请求超时');
+    throw err;
   });
+}
+
+/* 同一组句子最多试 tries 次，等待逐次拉长 */
+function ttsRetry(sents, voice, tries, delay){
+  var i = 0;
+  function attempt(){
+    i++;
+    return ttsRequest(sents, voice).catch(function(err){
+      if(err && (err.fatal || err.synth)) throw err;   /* 后端明确说失败：不原地重试，交给拆句 */
+      if(i >= tries) throw err;
+      return sleep(Math.round(delay * Math.pow(1.7, i - 1))).then(attempt);
+    });
+  }
+  return attempt();
+}
+
+/* 去掉语音合成容易读崩的字符（emoji、控制符、装饰符号） */
+function sanitizeSent(s){
+  return String(s || '')
+    .replace(/[\ud800-\udfff]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\ufeff]/g, '')
+    .replace(/[\u266a\u266b\u2605\u2606\u25cf\u25c6\u25a0\u25a1\u25b2\u25b3\u25bc\u25bd\u203b\u2192\u2190\u2191\u2193]/g, '')
+    .trim();
+}
+/* 这一句实在合不出来：留一个很短的空位跳过，不让整本卡死 */
+function skipOne(){ return skipMany(1); }
+function skipMany(n){
+  var s = [];
+  for(var i = 0; i < n; i++) s.push([Math.round(i * 0.15 * 1000) / 1000, Math.round((i + 1) * 0.15 * 1000) / 1000]);
+  return { blob:new Blob([], { type:'audio/mpeg' }), s:s, w:[], dur:Math.round(n * 0.15 * 1000) / 1000, skipped:n };
+}
+
+/* 两段拼成一段（音频首尾相接，句子/词时间轴整体后移 a.dur） */
+function mergeTts(a, b, aCount){
+  var off = a.dur || 0;
+  var s = (a.s || []).slice(), w = (a.w || []).slice();
+  (b.s || []).forEach(function(x){ s.push([Math.round((x[0] + off) * 1000) / 1000, Math.round((x[1] + off) * 1000) / 1000]); });
+  (b.w || []).forEach(function(x){ w.push([Math.round((x[0] + off) * 1000) / 1000, x[1] + aCount, x[2], x[3]]); });
+  return { blob:new Blob([a.blob, b.blob], { type:'audio/mpeg' }), s:s, w:w, dur:(a.dur || 0) + (b.dur || 0), skipped:(a.skipped || 0) + (b.skipped || 0) };
+}
+
+/* 取一组句子的语音：整组重试；后端明确说合不出来时拆成两半分别取（个别坏句也能绕过去）。
+   断网 / 网关超时 / 参数错误不拆，继续往上抛给自动重连；整片都跳过也抛错，不假装成功播静音。 */
+function fetchSents(sents, voice){
+  return ttsRetry(sents, voice, 3, 700).catch(function(err0){
+    if(!(err0 && err0.synth)) throw err0;
+    if(sents.length <= 1){
+      var raw = String(sents[0] || '').trim();
+      var s1 = sanitizeSent(raw);
+      if(s1 && s1 !== raw){
+        return ttsRetry([s1], voice, 2, 400).catch(function(e2){
+          if(!(e2 && e2.synth)) throw e2;
+          return skipOne();
+        });
+      }
+      return skipOne();
+    }
+    var mid = Math.ceil(sents.length / 2);
+    return Promise.all([
+      fetchSents(sents.slice(0, mid), voice).catch(function(e){ if(!(e && e.synth)) throw e; return skipMany(mid); }),
+      fetchSents(sents.slice(mid), voice).catch(function(e){ if(!(e && e.synth)) throw e; return skipMany(sents.length - mid); })
+    ]).then(function(parts){
+      var a = parts[0], b = parts[1];
+      var tot = a.s.length + b.s.length;
+      if((a.skipped || 0) + (b.skipped || 0) >= tot) throw err0;
+      return mergeTts(a, b, mid);
+    });
+  });
+}
+
+function fetchChunk(ch, voice){
+  var key = chunkKey(voice, ch.sents);
+  if(mem[key]) return mem[key];
+  var p = fetchSents(ch.sents, voice);
   p.catch(function(){ if(mem[key] === p) delete mem[key]; });
   mem[key] = p; memKeys.push(key);
-  while(memKeys.length > 40){
+  while(memKeys.length > 60){
     var k0 = memKeys.shift();
     if(mem[k0] && mem[k0] !== p) delete mem[k0];
   }
@@ -1537,8 +1640,20 @@ function fetchChunk(ch, voice){
 }
 function shortErr(err){
   var s = String(err && err.message || err || '');
-  if(/Failed to fetch|NetworkError|Load failed/i.test(s)) return '连不上语音服务';
+  if(/Failed to fetch|NetworkError|Load failed|network/i.test(s)) return '连不上语音服务，检查网络';
+  if(/超时/.test(s)) return '语音服务响应太慢';
+  var m = s.match(/HTTP\s*(5\d\d)/);
+  if(m) return '语音服务暂时不可用（' + m[0] + '）';
   return s.slice(0, 90);
+}
+
+/* 往后预取 2 块：边听边合成，上一块快读完时下一块通常已经就绪 */
+function prefetchAhead(k, voice){
+  for(var i = 1; i <= 2; i++){
+    var ch = R.chunks[k + i];
+    if(!ch) break;
+    fetchChunk(ch, voice).catch(function(){});
+  }
 }
 
 function updatePlayUI(){
@@ -1551,15 +1666,17 @@ function playChunk(k, seq, autoplay){
   if(!ch) return;
   R.ci = k;
   var voice = R.voice;
+  stopRetry();
   if(autoplay !== false){ R.state = 'loading'; updatePlayUI(); }
   fetchChunk(ch, voice).then(function(res){
     if(seq !== R.seq) return;
+    R.failN = 0;
     if(R.blobUrl){ try{ URL.revokeObjectURL(R.blobUrl); }catch(e){} }
     R.blobUrl = URL.createObjectURL(res.blob);
     R.res = res;
     audio.src = R.blobUrl;
     try{ audio.playbackRate = R.rate; }catch(e){}
-    if(autoplay !== false){
+    if(autoplay !== false && R.state !== 'paused'){
       R.state = 'playing';
       var pr = audio.play();
       if(pr && pr.catch){
@@ -1574,12 +1691,27 @@ function playChunk(k, seq, autoplay){
       R.state = 'paused';
     }
     updatePlayUI();
-    if(R.chunks[k + 1]){ fetchChunk(R.chunks[k + 1], voice).catch(function(){}); }
+    prefetchAhead(k, voice);
     tickNow();
   }).catch(function(err){
     if(seq !== R.seq) return;
+    /* 不立刻停：隔几秒自动重取（网络抖动、语音服务抽风都能自己缓过去）；连续失败多次才让用户点一下 */
+    if(autoplay !== false && R.state === 'loading'){
+      R.failN = (R.failN || 0) + 1;
+      if(R.failN <= 15){
+        var wait = Math.min(6000, 1000 + R.failN * 700);
+        toast('语音服务慢了点，正在自动重试（' + R.failN + '）…', wait + 900);
+        stopRetry();
+        R.retryTimer = setTimeout(function(){
+          R.retryTimer = 0;
+          if(seq !== R.seq || R.state !== 'loading') return;
+          playChunk(k, seq, true);
+        }, wait);
+        return;
+      }
+    }
     R.state = 'error'; updatePlayUI();
-    toast('语音生成失败：' + shortErr(err) + '（点播放重试）', 3600);
+    toast('语音生成失败：' + shortErr(err) + '（点播放重试）', 3800);
   });
 }
 
@@ -1587,6 +1719,7 @@ function startAt(g, autoplay){
   if(!R.book || !R.N) return;
   g = Math.max(0, Math.min(R.N - 1, g | 0));
   hidePop(); unlockAudio();
+  stopRetry(); R.failN = 0;
   var seq = ++R.seq;
   clearStyling();
   R.chunks = makeChunks(g);
@@ -1618,9 +1751,27 @@ audio.addEventListener('ended', function(){
   if(R.ci + 1 < R.chunks.length){ playChunk(R.ci + 1, R.seq, true); }
   else finishBook();
 });
+var audioErrN = 0;
+audio.addEventListener('playing', function(){ audioErrN = 0; });
 audio.addEventListener('error', function(){
   if(!R.blobUrl || !R.book) return;
   if(R.state === 'loading' || R.state === 'playing'){
+    stopRetry();
+    /* 这一块的音频放坏了：丢掉缓存重取一次，别直接停下 */
+    if(audioErrN < 2 && R.chunks[R.ci]){
+      audioErrN++;
+      var ch = R.chunks[R.ci];
+      var key = chunkKey(R.voice, ch.sents);
+      if(mem[key]) delete mem[key];
+      R.state = 'loading'; updatePlayUI();
+      var seq = R.seq;
+      setTimeout(function(){
+        if(seq !== R.seq || !R.book || R.state !== 'loading') return;
+        playChunk(R.ci, seq, true);
+      }, 600);
+      return;
+    }
+    audioErrN = 0;
     R.state = 'error'; updatePlayUI();
     toast('音频播放出错，点播放重试');
   }
@@ -1679,8 +1830,19 @@ function clearWord(g){
   R.wordKey = '';
 }
 
-/* ---- 同步循环 ---- */
+/* ---- 同步循环（只保留一条 rAF 链，避免每次换块又多一条循环越跑越卡） ---- */
+var _tickBusy = false;
 function tickNow(){
+  if(_tickBusy) return;
+  _tickBusy = true;
+  requestAnimationFrame(tickFrame);
+}
+function tickFrame(){
+  _tickBusy = false;
+  tickRun();
+  tickNow();
+}
+function tickRun(){
   if(R.state === 'playing' && R.res && R.res.s && R.res.s.length && R.chunks[R.ci]){
     var t = audio.currentTime || 0;
     var st = R.res.s, lo = 0, hi = st.length - 1, si = 0;
@@ -1705,7 +1867,6 @@ function tickNow(){
       }
     }
   }
-  requestAnimationFrame(tickNow);
 }
 
 /* ---- 跟随滚动 ---- */
@@ -1900,6 +2061,7 @@ playBtn.addEventListener('click', function(){
   if(!R.book) return;
   if(R.state === 'playing' || R.state === 'loading'){
     R.state = 'paused';
+    stopRetry();
     try{ audio.pause(); }catch(e){}
     updatePlayUI();
     return;
@@ -1979,10 +2141,10 @@ syncFollowUI();
 
 /* 启动 */
 renderShelf();
-requestAnimationFrame(tickNow);
+tickNow();
 
 /* 测试钩子（不影响正常使用） */
-window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, parsePdf:parsePdf, parseMobi:parseMobi, parseDocx:parseDocx, extractDocChapters:extractDocChapters, importFile:importFile, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, finishBook:finishBook, markFinished:markFinished, hasCloudBody:hasCloudBody, fetchBookBody:fetchBookBody };
+window.__TS = { R:R, parsePlain:parsePlain, parseMd:parseMd, parseEpub:parseEpub, parsePdf:parsePdf, parseMobi:parseMobi, parseDocx:parseDocx, extractDocChapters:extractDocChapters, importFile:importFile, splitSents:splitSents, openBook:openBook, startAt:startAt, backToShelf:backToShelf, renderShelf:renderShelf, loadIndex:loadIndex, fetchChunk:fetchChunk, fetchSents:fetchSents, mergeTts:mergeTts, ttsRequest:ttsRequest, playChunk:playChunk, finishBook:finishBook, markFinished:markFinished, hasCloudBody:hasCloudBody, fetchBookBody:fetchBookBody };
 })();
 </script>
 </body>
